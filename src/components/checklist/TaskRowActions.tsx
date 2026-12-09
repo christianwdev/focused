@@ -1,16 +1,19 @@
-import type React from 'react';
 import { Pause, Play, Star, Trash2 } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
 
 function getFocusPillClass(isRunningThis: boolean, isActiveTask: boolean): string {
   if (isRunningThis) return 'running';
+
   if (isActiveTask) return 'selected';
+
   return '';
 }
 
 function getFocusPillTitle(isRunningThis: boolean, isActiveTask: boolean): string {
   if (isRunningThis) return 'Pause focus timer';
+
   if (isActiveTask) return 'Start timer on this task';
+
   return 'Switch focus to this task';
 }
 
@@ -20,7 +23,9 @@ function getFocusPillLabel(
   elapsedSeconds: number,
 ): string {
   if (isRunningThis) return 'Pause';
+
   if (!isActiveTask) return 'Focus';
+
   return elapsedSeconds > 0 ? 'Resume' : 'Start';
 }
 
@@ -38,7 +43,7 @@ interface TaskRowActionsProps {
   onDeleteCompleted: () => Promise<void>;
 }
 
-export const TaskRowActions: React.FC<TaskRowActionsProps> = ({
+export function TaskRowActions({
   task,
   isActiveTask,
   isRunningThis,
@@ -50,7 +55,7 @@ export const TaskRowActions: React.FC<TaskRowActionsProps> = ({
   onArmDelete,
   onConfirmDelete,
   onDeleteCompleted,
-}) => {
+}: TaskRowActionsProps) {
   if (task.completed) {
     return (
       <div className="task-focus-actions">
@@ -59,7 +64,8 @@ export const TaskRowActions: React.FC<TaskRowActionsProps> = ({
           className="icon-btn danger"
           onClick={e => {
             e.stopPropagation();
-            void onDeleteCompleted();
+
+            return onDeleteCompleted();
           }}
           title="Delete completed task"
         >
@@ -79,7 +85,8 @@ export const TaskRowActions: React.FC<TaskRowActionsProps> = ({
           className="row-delete-confirm"
           onClick={e => {
             e.stopPropagation();
-            void onConfirmDelete();
+
+            return onConfirmDelete();
           }}
           title="Click again to permanently delete"
         >
@@ -93,7 +100,8 @@ export const TaskRowActions: React.FC<TaskRowActionsProps> = ({
             className={`row-focus-pill ${getFocusPillClass(isRunningThis, isActiveTask)}`}
             onClick={e => {
               e.stopPropagation();
-              void (isRunningThis ? onPauseTimer() : onFocusTask());
+
+              return isRunningThis ? onPauseTimer() : onFocusTask();
             }}
             title={getFocusPillTitle(isRunningThis, isActiveTask)}
           >
@@ -107,7 +115,8 @@ export const TaskRowActions: React.FC<TaskRowActionsProps> = ({
             style={task.pinned ? { color: '#f5a524' } : undefined}
             onClick={e => {
               e.stopPropagation();
-              void onTogglePin();
+
+              return onTogglePin();
             }}
             title={task.pinned ? 'Unpin priority' : 'Star as priority'}
           >
@@ -129,4 +138,4 @@ export const TaskRowActions: React.FC<TaskRowActionsProps> = ({
       )}
     </div>
   );
-};
+}

@@ -1,4 +1,3 @@
-import type React from 'react';
 import { useState } from 'react';
 import { AlertTriangle, Lock, ShieldAlert, SlidersHorizontal, Unlock } from 'lucide-react';
 import type { AppState } from '../../../shared/types';
@@ -11,6 +10,73 @@ const LOCKDOWN_PRESETS = [
   { label: '2h', mins: 120 },
   { label: '4h', mins: 240 },
 ] as const;
+
+interface ActiveLockdownCardProps {
+  lockdown: AppState['lockdown'];
+  nowMs: number;
+  totalEnabled: number;
+  onStopLockdown: () => Promise<void>;
+  onOpenOverride: () => void;
+}
+
+function ActiveLockdownCard({
+  lockdown,
+  nowMs,
+  totalEnabled,
+  onStopLockdown,
+  onOpenOverride,
+}: ActiveLockdownCardProps) {
+  const remainingSec = lockdown.endsAt
+    ? Math.max(0, Math.ceil((new Date(lockdown.endsAt).getTime() - nowMs) / 1000))
+    : 0;
+
+  const totalSec = Math.max(60, (lockdown.durationMinutes || 60) * 60);
+  const pct = Math.min(100, Math.max(0, ((totalSec - remainingSec) / totalSec) * 100));
+  const strictActive = lockdown.strictMode;
+  const ruleLabel = totalEnabled === 1 ? 'rule' : 'rules';
+
+  return (
+    <div className="lockdown-active-box">
+      <div className="row-between">
+        <div className="guard-hero-left">
+          <div className="guard-hero-icon locked">
+            <ShieldAlert size={15} />
+          </div>
+          <div>
+            <div className="guard-hero-title locked">Hard Lockdown Active</div>
+            <div className="guard-hero-sub">
+              {strictActive
+                ? 'Strict Mode · Rules & quit locked'
+                : `Blocking ${String(totalEnabled)} active ${ruleLabel}`}
+            </div>
+          </div>
+        </div>
+        <span className="tabular guard-lockdown-clock">{formatClock(remainingSec)}</span>
+      </div>
+
+      <div className="progress-bar">
+        <div className="progress-bar-fill danger" style={{ width: `${String(pct)}%` }} />
+      </div>
+
+      <div className="row-between">
+        <span className="guard-hero-sub">
+          Ends {lockdown.endsAt ? formatTimeOfDay(lockdown.endsAt) : '--'}
+        </span>
+        {strictActive ? (
+          <button type="button" className="btn btn-sm btn-danger-soft" onClick={onOpenOverride}>
+            <AlertTriangle size={11} />
+            Emergency Override
+          </button>
+        ) : (
+          <button type="button" className="btn btn-sm btn-danger-soft" onClick={onStopLockdown}>
+            <Unlock size={11} />
+            End Lockdown
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 interface LockdownHeroProps {
   lockdown: AppState['lockdown'];
@@ -25,7 +91,7 @@ interface LockdownHeroProps {
   onOpenOverride: () => void;
 }
 
-export const LockdownHero: React.FC<LockdownHeroProps> = ({
+export function LockdownHero({
   lockdown,
   nowMs,
   totalEnabled,
@@ -36,62 +102,18 @@ export const LockdownHero: React.FC<LockdownHeroProps> = ({
   onStartLockdown,
   onStopLockdown,
   onOpenOverride,
-}) => {
+}: LockdownHeroProps) {
   const [configOpen, setConfigOpen] = useState(false);
 
   if (lockdown.active) {
-    const remainingSec = lockdown.endsAt
-      ? Math.max(0, Math.ceil((new Date(lockdown.endsAt).getTime() - nowMs) / 1000))
-      : 0;
-    const totalSec = Math.max(60, (lockdown.durationMinutes || 60) * 60);
-    const pct = Math.min(100, Math.max(0, ((totalSec - remainingSec) / totalSec) * 100));
-    const strictActive = lockdown.strictMode;
-    const ruleLabel = totalEnabled === 1 ? 'rule' : 'rules';
-
     return (
-      <div className="lockdown-active-box">
-        <div className="row-between">
-          <div className="guard-hero-left">
-            <div className="guard-hero-icon locked">
-              <ShieldAlert size={15} />
-            </div>
-            <div>
-              <div className="guard-hero-title locked">Hard Lockdown Active</div>
-              <div className="guard-hero-sub">
-                {strictActive
-                  ? 'Strict Mode · Rules & quit locked'
-                  : `Blocking ${String(totalEnabled)} active ${ruleLabel}`}
-              </div>
-            </div>
-          </div>
-          <span className="tabular guard-lockdown-clock">{formatClock(remainingSec)}</span>
-        </div>
-
-        <div className="progress-bar">
-          <div className="progress-bar-fill danger" style={{ width: `${String(pct)}%` }} />
-        </div>
-
-        <div className="row-between">
-          <span className="guard-hero-sub">
-            Ends {lockdown.endsAt ? formatTimeOfDay(lockdown.endsAt) : '--'}
-          </span>
-          {strictActive ? (
-            <button type="button" className="btn btn-sm btn-danger-soft" onClick={onOpenOverride}>
-              <AlertTriangle size={11} />
-              Emergency Override
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-sm btn-danger-soft"
-              onClick={() => void onStopLockdown()}
-            >
-              <Unlock size={11} />
-              End Lockdown
-            </button>
-          )}
-        </div>
-      </div>
+      <ActiveLockdownCard
+        lockdown={lockdown}
+        nowMs={nowMs}
+        totalEnabled={totalEnabled}
+        onStopLockdown={onStopLockdown}
+        onOpenOverride={onOpenOverride}
+      />
     );
   }
 
@@ -121,7 +143,7 @@ export const LockdownHero: React.FC<LockdownHeroProps> = ({
         <button
           type="button"
           className={`btn btn-sm ${totalEnabled > 0 ? 'btn-danger' : 'btn-danger-soft'} guard-lock-cta`}
-          onClick={() => void onStartLockdown()}
+          onClick={onStartLockdown}
         >
           <ShieldAlert size={12} />
           Lock {formatDurationLabel(lockDuration)}
@@ -151,6 +173,7 @@ export const LockdownHero: React.FC<LockdownHeroProps> = ({
             </div>
             <button
               type="button"
+              aria-label="Toggle Strict Mode"
               className={`toggle danger ${strictMode ? 'on' : ''}`}
               onClick={onToggleStrict}
             />
@@ -159,4 +182,4 @@ export const LockdownHero: React.FC<LockdownHeroProps> = ({
       )}
     </div>
   );
-};
+}

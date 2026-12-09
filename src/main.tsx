@@ -25,17 +25,23 @@ class ErrorBoundary extends React.Component<
           <div style={{ fontSize: 11, color: '#8e96a6', textAlign: 'center' }}>
             {this.state.error}
           </div>
-          <button className="btn btn-ghost btn-sm" onClick={() => this.setState({ error: null })}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => this.setState({ error: null })}
+          >
             Reload view
           </button>
         </div>
       );
     }
+
     return this.props.children;
   }
 }
 
 const rootEl = document.getElementById('root');
+
 if (rootEl) {
   ReactDOM.createRoot(rootEl).render(
     <React.StrictMode>

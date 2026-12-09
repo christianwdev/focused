@@ -32,7 +32,7 @@ interface TaskItemSlotProps {
   onConfirmDelete: () => Promise<void>;
 }
 
-export const TaskItemSlot: React.FC<TaskItemSlotProps> = ({
+export function TaskItemSlot({
   task,
   state,
   allTags,
@@ -56,7 +56,7 @@ export const TaskItemSlot: React.FC<TaskItemSlotProps> = ({
   onPauseTimer,
   onArmDelete,
   onConfirmDelete,
-}) => {
+}: TaskItemSlotProps) {
   const isCompleting = completingIds[task.id] ?? false;
   const isActiveTask = state.timer.activeTaskId === task.id && !task.completed && !isCompleting;
   const isRunningThis = isActiveTask && state.timer.running;
@@ -103,9 +103,11 @@ export const TaskItemSlot: React.FC<TaskItemSlotProps> = ({
       onToggleSubstepsCollapsed={onToggleSubsteps}
       onToggleSubstep={async stepIdx => {
         const parsed = parseTaskNotes(task.notes);
+
         const nextSteps = parsed.steps.map((s, idx) =>
           idx === stepIdx ? { ...s, done: !s.done } : s,
         );
+
         await onUpdateTask({ notes: serializeTaskNotes(parsed.body, nextSteps) });
       }}
       onUpdateTask={onUpdateTask}
@@ -116,4 +118,4 @@ export const TaskItemSlot: React.FC<TaskItemSlotProps> = ({
       onDeleteCompleted={onDeleteTask}
     />
   );
-};
+}

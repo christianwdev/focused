@@ -21,22 +21,29 @@ const DEFAULT_SYNC_SERVER = 'https://focused-api.christianw.dev';
 function formatSyncedTime(iso: string | null): string {
   if (!iso) return 'Ready to sync';
   const dt = new Date(iso);
+
   if (Number.isNaN(dt.getTime())) return 'Synced recently';
   const diffSec = Math.floor((Date.now() - dt.getTime()) / 1000);
+
   if (diffSec < 15) return 'Synced just now';
+
   if (diffSec < 60) return `Synced ${String(diffSec)}s ago`;
   const diffMin = Math.floor(diffSec / 60);
+
   if (diffMin < 60) return `Synced ${String(diffMin)}m ago`;
+
   return `Synced ${dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 }
 
 function getSyncSubline(syncStatus: SyncStatus, lastSyncedAt: string | null): string {
   if (syncStatus === 'syncing') return 'Syncing changes...';
+
   if (syncStatus === 'offline') return 'Offline · will retry automatically';
+
   return formatSyncedTime(lastSyncedAt);
 }
 
-const SyncStatusBadge: React.FC<{ status: SyncStatus }> = ({ status }) => {
+function SyncStatusBadge({ status }: { status: SyncStatus }) {
   if (status === 'syncing') {
     return (
       <span className={`sync-pill ${status}`}>
@@ -45,6 +52,7 @@ const SyncStatusBadge: React.FC<{ status: SyncStatus }> = ({ status }) => {
       </span>
     );
   }
+
   if (status === 'synced') {
     return (
       <span className={`sync-pill ${status}`}>
@@ -53,12 +61,13 @@ const SyncStatusBadge: React.FC<{ status: SyncStatus }> = ({ status }) => {
       </span>
     );
   }
+
   return (
     <span className={`sync-pill ${status}`}>
       {status === 'offline' ? 'Offline' : 'Needs login'}
     </span>
   );
-};
+}
 
 interface SignedInProfileProps {
   syncConfig: SyncConfig;
@@ -68,13 +77,13 @@ interface SignedInProfileProps {
   onSignOut: () => Promise<void>;
 }
 
-const SignedInProfile: React.FC<SignedInProfileProps> = ({
+function SignedInProfile({
   syncConfig,
   syncStatus,
   syncError,
   onSyncNow,
   onSignOut,
-}) => {
+}: SignedInProfileProps) {
   const userInitial = (syncConfig.email?.trim().charAt(0) || 'F').toUpperCase();
 
   return (
@@ -102,19 +111,19 @@ const SignedInProfile: React.FC<SignedInProfileProps> = ({
           type="button"
           className="btn btn-primary account-primary-btn"
           disabled={syncStatus === 'syncing'}
-          onClick={() => void onSyncNow()}
+          onClick={onSyncNow}
         >
           <RefreshCw size={12} className={syncStatus === 'syncing' ? 'spin' : ''} />
           {syncStatus === 'syncing' ? 'Syncing...' : 'Sync now'}
         </button>
-        <button type="button" className="btn account-signout-btn" onClick={() => void onSignOut()}>
+        <button type="button" className="btn account-signout-btn" onClick={onSignOut}>
           <LogOut size={12} />
           Sign out
         </button>
       </div>
     </div>
   );
-};
+}
 
 interface AccountPanelProps {
   syncConfig: SyncConfig | null;
@@ -142,34 +151,14 @@ interface AuthFormPanelProps {
   ) => Promise<string | null>;
 }
 
-const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
-  initialEmail,
-  serverUrl,
-  syncError,
-  onAuth,
-}) => {
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [email, setEmail] = useState(initialEmail);
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+interface AuthModeHeaderProps {
+  authMode: 'login' | 'register';
+  onSelectMode: (mode: 'login' | 'register') => void;
+}
 
-  const handleAuthSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim() || !password) return;
-    setBusy(true);
-    setFormError(null);
-    const err = await onAuth(authMode, serverUrl, email, password);
-    setBusy(false);
-    if (err) setFormError(err);
-    else setPassword('');
-  };
-
-  const displayError = formError ?? syncError;
-
+function AuthModeHeader({ authMode, onSelectMode }: AuthModeHeaderProps) {
   return (
-    <div className="auth-panel">
+    <>
       <div className="auth-hero">
         <div className="auth-emblem">
           <Cloud size={17} strokeWidth={2.1} />
@@ -186,50 +175,91 @@ const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
         <button
           type="button"
           className={`seg-opt ${authMode === 'login' ? 'active' : ''}`}
-          onClick={() => {
-            setAuthMode('login');
-            setFormError(null);
-          }}
+          onClick={() => onSelectMode('login')}
         >
           Sign in
         </button>
         <button
           type="button"
           className={`seg-opt ${authMode === 'register' ? 'active' : ''}`}
-          onClick={() => {
-            setAuthMode('register');
-            setFormError(null);
-          }}
+          onClick={() => onSelectMode('register')}
         >
           Create account
         </button>
       </div>
+    </>
+  );
+}
 
-      <form onSubmit={e => void handleAuthSubmit(e)} className="auth-form">
-        <label className="auth-field">
+function AuthFormPanel({ initialEmail, serverUrl, syncError, onAuth }: AuthFormPanelProps) {
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [email, setEmail] = useState(initialEmail);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!email.trim() || !password) return;
+
+    setBusy(true);
+    setFormError(null);
+
+    try {
+      const err = await onAuth(authMode, serverUrl, email, password);
+
+      if (err) {
+        setFormError(err);
+      } else {
+        setPassword('');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const displayError = formError ?? syncError;
+  const isRegister = authMode === 'register';
+
+  return (
+    <div className="auth-panel">
+      <AuthModeHeader
+        authMode={authMode}
+        onSelectMode={mode => {
+          setAuthMode(mode);
+          setFormError(null);
+        }}
+      />
+
+      <form onSubmit={handleAuthSubmit} className="auth-form">
+        <div className="auth-field">
           <span className="auth-field-icon">
             <Mail size={13} />
           </span>
           <input
             className="auth-input"
             type="email"
+            aria-label="Email address"
             autoComplete="email"
             placeholder="you@domain.com"
             value={email}
             onChange={e => setEmail(e.target.value)}
             required
           />
-        </label>
+        </div>
 
-        <label className="auth-field">
+        <div className="auth-field">
           <span className="auth-field-icon">
             <Lock size={13} />
           </span>
           <input
             className="auth-input"
             type={showPassword ? 'text' : 'password'}
-            autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
-            placeholder={authMode === 'register' ? 'Password (min 12 characters)' : 'Password'}
+            aria-label="Password"
+            autoComplete={isRegister ? 'new-password' : 'current-password'}
+            placeholder={isRegister ? 'Password (min 12 characters)' : 'Password'}
             value={password}
             onChange={e => setPassword(e.target.value)}
             required
@@ -237,13 +267,14 @@ const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
           <button
             type="button"
             className="auth-eye-btn"
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
             onClick={() => setShowPassword(v => !v)}
             tabIndex={-1}
             title={showPassword ? 'Hide password' : 'Show password'}
           >
             {showPassword ? <EyeOff size={13} /> : <Eye size={13} />}
           </button>
-        </label>
+        </div>
 
         {displayError && (
           <div className="auth-error-banner">
@@ -264,7 +295,7 @@ const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
             </>
           ) : (
             <>
-              <span>{authMode === 'login' ? 'Sign in' : 'Create account'}</span>
+              <span>{isRegister ? 'Create account' : 'Sign in'}</span>
               <ArrowRight size={13} />
             </>
           )}
@@ -272,16 +303,16 @@ const AuthFormPanel: React.FC<AuthFormPanelProps> = ({
       </form>
     </div>
   );
-};
+}
 
-export const AccountPanel: React.FC<AccountPanelProps> = ({
+export function AccountPanel({
   syncConfig,
   syncStatus,
   syncError,
   onAuth,
   onSyncNow,
   onSignOut,
-}) => {
+}: AccountPanelProps) {
   if (syncConfig?.sessionToken) {
     return (
       <SignedInProfile
@@ -302,4 +333,4 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
       onAuth={onAuth}
     />
   );
-};
+}

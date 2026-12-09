@@ -70,8 +70,10 @@ function readErrorMessage(body: ApiEnvelope<unknown> | null, fallback: string): 
   if (body && !body.success) {
     if (body.fields) {
       const first = Object.values(body.fields)[0];
+
       if (first) return first;
     }
+
     if (body.message) return body.message;
   }
 
@@ -98,6 +100,7 @@ function isApiEnvelope<T>(value: unknown): value is ApiEnvelope<T> {
 async function parseJsonSafe<T>(res: Response): Promise<ApiEnvelope<T> | null> {
   try {
     const raw: unknown = await res.json();
+
     return isApiEnvelope<T>(raw) ? raw : null;
   } catch {
     return null;
@@ -134,6 +137,7 @@ export async function authenticateDesktop(
 
     const sessionToken =
       res.headers.get('X-Focused-Session') ?? res.headers.get('X-LockIn-Session');
+
     const csrfToken = res.headers.get('X-Focused-CSRF') ?? res.headers.get('X-LockIn-CSRF');
 
     if (!sessionToken) {
@@ -166,6 +170,7 @@ export async function authenticateDesktop(
 export async function logoutDesktop(config: SyncConfig): Promise<SyncConfig> {
   if (config.sessionToken) {
     const baseUrl = normalizeServerUrl(config.serverUrl);
+
     try {
       await fetch(`${baseUrl}/auth/logout`, {
         method: 'POST',

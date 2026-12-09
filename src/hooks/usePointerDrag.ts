@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import type { TaskItem, TaskPatch } from '../../shared/types';
 
+const DRAG_ACTIVATION_PX = 5;
+const CLICK_SUPPRESS_MS = 180;
+
 export interface FloatingDragState {
   task: TaskItem;
   originIndex: number;
@@ -35,14 +38,18 @@ function findTargetIndex(
 ): number {
   for (let i = 0; i < others.length; i++) {
     const other = others[i];
+
     if (!other) continue;
     const el = rowRefs[other.id];
+
     if (!el) continue;
     const rect = el.getBoundingClientRect();
+
     if (centerY < rect.top + rect.height / 2) {
       return i;
     }
   }
+
   return others.length;
 }
 
@@ -66,6 +73,7 @@ export function usePointerDrag({
     const idx = Math.max(0, Math.min(without.length, drag.targetIndex));
     const copy = [...without];
     copy.splice(idx, 0, drag.task);
+
     return copy;
   }, [activeTasks, drag]);
 
@@ -74,11 +82,13 @@ export function usePointerDrag({
 
     const onPointerMove = (e: PointerEvent) => {
       const cur = dragRef.current;
+
       if (!cur) return;
 
       const dx = e.clientX - cur.startX;
       const dy = e.clientY - cur.startY;
-      const nowActive = cur.active || Math.hypot(dx, dy) > 5;
+      const nowActive = cur.active || Math.hypot(dx, dy) > DRAG_ACTIVATION_PX;
+
       if (!nowActive) return;
 
       const nextX = e.clientX - cur.offsetX;
@@ -104,6 +114,7 @@ export function usePointerDrag({
         y: nextY,
         targetIndex: nextTarget,
       };
+
       dragRef.current = updated;
       setDrag(updated);
     };
@@ -115,7 +126,7 @@ export function usePointerDrag({
 
       if (!cur || !cur.active) return;
 
-      suppressClickUntilRef.current = Date.now() + 180;
+      suppressClickUntilRef.current = Date.now() + CLICK_SUPPRESS_MS;
 
       if (cur.targetIndex !== cur.originIndex) {
         const without = activeTasks.filter(t => t.id !== cur.task.id);
@@ -124,18 +135,22 @@ export function usePointerDrag({
         const nextIds = without.map(t => t.id);
         nextIds.splice(clamped, 0, cur.task.id);
 
-        void (async () => {
+        const persistReorder = async () => {
           if (neighbor && cur.task.pinned !== neighbor.pinned) {
             await onUpdateTask(cur.task.id, { pinned: neighbor.pinned });
           }
+
           await onReorderList(nextIds);
-        })();
+        };
+
+        persistReorder().catch(console.error);
       }
     };
 
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
+
     return () => {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
@@ -147,13 +162,16 @@ export function usePointerDrag({
     if (e.button !== 0 || task.completed || completingIds[task.id] || editingTaskId === task.id) {
       return;
     }
+
     if (
       e.target instanceof HTMLElement &&
       e.target.closest('button, input, textarea, select, .inline-substeps-tree')
     ) {
       return;
     }
+
     const rowEl = rowRefs.current[task.id];
+
     if (!rowEl) return;
     const rect = rowEl.getBoundingClientRect();
 
@@ -174,6 +192,7 @@ export function usePointerDrag({
       height: rect.height,
       active: false,
     };
+
     dragRef.current = initial;
     setDrag(initial);
   };

@@ -1,4 +1,3 @@
-import type React from 'react';
 import { useEffect, useState } from 'react';
 import { Cloud, Sliders, X } from 'lucide-react';
 import type { AppSettings, SyncConfig } from '../../shared/types';
@@ -27,7 +26,7 @@ interface SettingsModalProps {
   onSignOut: () => Promise<void>;
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({
+export function SettingsModal({
   initialTab,
   settings,
   strictLockActive,
@@ -41,7 +40,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onAuth,
   onSyncNow,
   onSignOut,
-}) => {
+}: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<'account' | 'general'>(initialTab);
   const signedIn = Boolean(syncConfig?.sessionToken);
 
@@ -49,13 +48,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
+
     window.addEventListener('keydown', onKey);
+
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
   return (
-    <div className="overlay-backdrop" onClick={onClose}>
-      <div
+    <div className="overlay-backdrop" role="presentation" onClick={onClose}>
+      <dialog
+        open
+        aria-label="Focused Settings"
         className={`modal-card ${activeTab === 'account' ? 'modal-account-glow' : ''}`}
         onClick={e => e.stopPropagation()}
       >
@@ -107,7 +110,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onQuit={onQuit}
           />
         )}
-      </div>
+      </dialog>
     </div>
   );
-};
+}

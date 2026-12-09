@@ -1,4 +1,3 @@
-import type React from 'react';
 import { Pause, Play, RotateCcw, Shield, Square } from 'lucide-react';
 import type { AppState, TimerConfigPatch } from '../../shared/types';
 import { formatClock } from '../utils/format';
@@ -8,6 +7,7 @@ const SPRINT_PRESETS = [25, 45, 60, 90] as const;
 
 function getRingCaption(running: boolean, mode: 'focus' | 'stopwatch'): string {
   if (running) return 'Locked in';
+
   return mode === 'focus' ? 'Focus sprint' : 'Open session';
 }
 
@@ -18,12 +18,7 @@ interface FocusTimerRingProps {
   progressFraction: number;
 }
 
-const FocusTimerRing: React.FC<FocusTimerRingProps> = ({
-  running,
-  mode,
-  displaySeconds,
-  progressFraction,
-}) => {
+function FocusTimerRing({ running, mode, displaySeconds, progressFraction }: FocusTimerRingProps) {
   const radius = 70;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - progressFraction);
@@ -61,7 +56,7 @@ const FocusTimerRing: React.FC<FocusTimerRingProps> = ({
       </div>
     </div>
   );
-};
+}
 
 interface FocusViewProps {
   state: AppState;
@@ -72,14 +67,14 @@ interface FocusViewProps {
   onConfig: (patch: TimerConfigPatch) => Promise<void>;
 }
 
-export const FocusView: React.FC<FocusViewProps> = ({
+export function FocusView({
   state,
   onStart,
   onPause,
   onStopAndLog,
   onReset,
   onConfig,
-}) => {
+}: FocusViewProps) {
   const { timer } = state;
 
   const displaySeconds =
@@ -101,14 +96,14 @@ export const FocusView: React.FC<FocusViewProps> = ({
           <button
             type="button"
             className={`seg-opt ${timer.mode === 'focus' ? 'active' : ''}`}
-            onClick={() => void onConfig({ mode: 'focus' })}
+            onClick={() => onConfig({ mode: 'focus' })}
           >
             Sprint
           </button>
           <button
             type="button"
             className={`seg-opt ${timer.mode === 'stopwatch' ? 'active' : ''}`}
-            onClick={() => void onConfig({ mode: 'stopwatch' })}
+            onClick={() => onConfig({ mode: 'stopwatch' })}
           >
             Stopwatch
           </button>
@@ -128,7 +123,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
                 key={mins}
                 type="button"
                 className={`chip ${timer.targetSeconds === mins * 60 ? 'active' : ''}`}
-                onClick={() => void onConfig({ targetSeconds: mins * 60 })}
+                onClick={() => onConfig({ targetSeconds: mins * 60 })}
                 disabled={timer.running}
               >
                 {mins}m
@@ -139,9 +134,10 @@ export const FocusView: React.FC<FocusViewProps> = ({
 
         <select
           className="select-input"
+          aria-label="Active focus task"
           style={{ width: '100%' }}
           value={timer.activeTaskId ?? ''}
-          onChange={e => void onConfig({ activeTaskId: e.target.value || null })}
+          onChange={e => onConfig({ activeTaskId: e.target.value || null })}
         >
           <option value="">General deep work</option>
           {openTasks.map(t => (
@@ -161,19 +157,15 @@ export const FocusView: React.FC<FocusViewProps> = ({
           </div>
           <button
             type="button"
+            aria-label="Toggle auto-block distractions while running"
             className={`toggle ${timer.autoLockGuard ? 'on' : ''}`}
-            onClick={() => void onConfig({ autoLockGuard: !timer.autoLockGuard })}
+            onClick={() => onConfig({ autoLockGuard: !timer.autoLockGuard })}
           />
         </div>
 
         <div style={{ display: 'flex', gap: 7, width: '100%' }}>
           {timer.running ? (
-            <button
-              type="button"
-              className="btn"
-              style={{ flex: 1, height: 36 }}
-              onClick={() => void onPause()}
-            >
+            <button type="button" className="btn" style={{ flex: 1, height: 36 }} onClick={onPause}>
               <Pause size={13} />
               Pause
             </button>
@@ -182,7 +174,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
               type="button"
               className="btn btn-primary"
               style={{ flex: 1, height: 36 }}
-              onClick={() => void onStart()}
+              onClick={onStart}
             >
               <Play size={13} />
               {timer.elapsedSeconds > 0 ? 'Resume' : 'Start Focus'}
@@ -192,7 +184,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
             type="button"
             className="btn"
             style={{ height: 36 }}
-            onClick={() => void onStopAndLog()}
+            onClick={onStopAndLog}
             disabled={timer.elapsedSeconds < 5}
             title="Finish and log session"
           >
@@ -203,7 +195,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
             type="button"
             className="btn"
             style={{ width: 36, height: 36, padding: 0 }}
-            onClick={() => void onReset()}
+            onClick={onReset}
             disabled={timer.elapsedSeconds === 0 && !timer.running}
             title="Reset timer"
           >
@@ -215,4 +207,4 @@ export const FocusView: React.FC<FocusViewProps> = ({
       <FocusStatsSection state={state} />
     </>
   );
-};
+}

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import * as fc from 'fast-check';
-import { computeStreak, formatClock, formatDurationCompact, getTodayKey } from './format';
+import {
+  buildLast7Days,
+  computeStreak,
+  formatClock,
+  formatDurationCompact,
+  getTodayKey,
+} from './format';
 import { formatDurationLabel, looksLikeWebsite } from './guardInput';
 import { extractInlineHashTag, getTagColor, parseTrailingHash } from './tags';
 
@@ -41,7 +47,25 @@ describe('format utilities', () => {
       [getTodayKey(yesterday)]: { workedSeconds: 600 },
       [getTodayKey(twoDaysAgo)]: { workedSeconds: 1800 },
     });
+
     expect(streak).toBe(2);
+  });
+
+  it('builds 7 ordered day points ending with Today', () => {
+    const base = new Date(2026, 3, 10, 12, 0, 0);
+
+    const days = buildLast7Days(
+      {
+        [getTodayKey(base)]: { workedSeconds: 1800 },
+      },
+      base,
+    );
+
+    expect(days).toHaveLength(7);
+    expect(days[6]?.isToday).toBe(true);
+    expect(days[6]?.label).toBe('Today');
+    expect(days[6]?.secs).toBe(1800);
+    expect(days[0]?.isToday).toBe(false);
   });
 });
 
@@ -61,6 +85,7 @@ describe('tag and guard input helpers', () => {
       cleanTitle: 'Ship CI pipeline',
       extractedTag: 'infra',
     });
+
     expect(extractInlineHashTag('Plain task')).toEqual({
       cleanTitle: 'Plain task',
       extractedTag: null,

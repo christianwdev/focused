@@ -1,4 +1,3 @@
-import type React from 'react';
 import { FolderOpen, Power } from 'lucide-react';
 import type { AppSettings } from '../../../shared/types';
 
@@ -12,13 +11,13 @@ interface PreferencesPanelProps {
   onQuit: () => Promise<void>;
 }
 
-export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
+export function PreferencesPanel({
   settings,
   strictLockActive,
   onUpdate,
   onOpenDataFolder,
   onQuit,
-}) => {
+}: PreferencesPanelProps) {
   const goalHours = Math.round((settings.dailyGoalMinutes / 60) * 10) / 10;
 
   return (
@@ -33,8 +32,9 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
             </div>
             <button
               type="button"
+              aria-label="Toggle Pin Always on Top"
               className={`toggle ${settings.alwaysOnTop ? 'on' : ''}`}
-              onClick={() => void onUpdate({ alwaysOnTop: !settings.alwaysOnTop })}
+              onClick={() => onUpdate({ alwaysOnTop: !settings.alwaysOnTop })}
             />
           </div>
 
@@ -45,8 +45,9 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
             </div>
             <button
               type="button"
+              aria-label="Toggle Launch on Startup"
               className={`toggle ${settings.launchOnStartup ? 'on' : ''}`}
-              onClick={() => void onUpdate({ launchOnStartup: !settings.launchOnStartup })}
+              onClick={() => onUpdate({ launchOnStartup: !settings.launchOnStartup })}
             />
           </div>
 
@@ -59,11 +60,12 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
             </div>
             <input
               className="prefs-range"
+              aria-label="Window Opacity"
               type="range"
               min={75}
               max={100}
               value={Math.round(settings.opacity * 100)}
-              onChange={e => void onUpdate({ opacity: Number(e.target.value) / 100 })}
+              onChange={e => onUpdate({ opacity: Number(e.target.value) / 100 })}
             />
           </div>
         </div>
@@ -80,7 +82,7 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
               key={mins}
               type="button"
               className={`prefs-goal-pill ${settings.dailyGoalMinutes === mins ? 'active' : ''}`}
-              onClick={() => void onUpdate({ dailyGoalMinutes: mins })}
+              onClick={() => onUpdate({ dailyGoalMinutes: mins })}
             >
               {mins / 60}h
             </button>
@@ -107,14 +109,14 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
       </div>
 
       <div className="prefs-footer">
-        <button type="button" className="btn btn-sm" onClick={() => void onOpenDataFolder()}>
+        <button type="button" className="btn btn-sm" onClick={onOpenDataFolder}>
           <FolderOpen size={12} />
           Data Folder
         </button>
         <button
           type="button"
           className="btn btn-sm btn-danger-soft"
-          onClick={() => void onQuit()}
+          onClick={onQuit}
           disabled={strictLockActive}
           title={strictLockActive ? 'Locked during Strict Lockdown' : 'Quit Focused completely'}
         >
@@ -124,4 +126,4 @@ export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
       </div>
     </div>
   );
-};
+}

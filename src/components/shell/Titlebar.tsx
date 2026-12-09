@@ -1,4 +1,3 @@
-import type React from 'react';
 import { Cloud, Lock, Minimize2, Minus, Pin, PinOff, Settings } from 'lucide-react';
 import type { SyncConfig } from '../../../shared/types';
 import type { SyncStatus } from '../../utils/syncClient';
@@ -18,14 +17,19 @@ interface TitlebarProps {
 
 function getBrandModeClass(locked: boolean, running: boolean): string {
   if (locked) return 'locked';
+
   if (running) return 'focus';
+
   return '';
 }
 
 function getSyncTitle(syncConfig: SyncConfig | null, syncStatus: SyncStatus): string {
   if (!syncConfig?.sessionToken) return 'Sign in to Cloud Sync';
+
   if (syncStatus === 'synced') return `Synced · ${syncConfig.email ?? 'account'}`;
+
   if (syncStatus === 'syncing') return 'Syncing...';
+
   return `Sync ${syncStatus}`;
 }
 
@@ -34,12 +38,15 @@ function getSyncIconColor(
   syncStatus: SyncStatus,
 ): string | undefined {
   if (!syncConfig?.sessionToken) return undefined;
+
   if (syncStatus === 'offline') return '#f5a524';
+
   if (syncStatus === 'synced') return '#2dd4a0';
+
   return undefined;
 }
 
-export const Titlebar: React.FC<TitlebarProps> = ({
+export function Titlebar({
   locked,
   running,
   alwaysOnTop,
@@ -50,7 +57,7 @@ export const Titlebar: React.FC<TitlebarProps> = ({
   onTogglePin,
   onCompact,
   onMinimizeToTray,
-}) => {
+}: TitlebarProps) {
   const isSynced = Boolean(syncConfig?.sessionToken && syncStatus === 'synced');
 
   return (
@@ -91,7 +98,7 @@ export const Titlebar: React.FC<TitlebarProps> = ({
         <button
           type="button"
           className={`icon-btn ${alwaysOnTop ? 'active' : ''}`}
-          onClick={() => void onTogglePin()}
+          onClick={onTogglePin}
           title={alwaysOnTop ? 'Pinned on top' : 'Pin always on top'}
         >
           {alwaysOnTop ? <Pin size={13} /> : <PinOff size={13} />}
@@ -102,7 +109,7 @@ export const Titlebar: React.FC<TitlebarProps> = ({
         <button
           type="button"
           className="icon-btn"
-          onClick={() => void onCompact()}
+          onClick={onCompact}
           title="Compact mini-checklist"
         >
           <Minimize2 size={13} />
@@ -111,7 +118,7 @@ export const Titlebar: React.FC<TitlebarProps> = ({
         <button
           type="button"
           className="icon-btn"
-          onClick={() => void onMinimizeToTray()}
+          onClick={onMinimizeToTray}
           title="Hide to system tray (keeps running)"
         >
           <Minus size={13} />
@@ -119,4 +126,4 @@ export const Titlebar: React.FC<TitlebarProps> = ({
       </div>
     </div>
   );
-};
+}

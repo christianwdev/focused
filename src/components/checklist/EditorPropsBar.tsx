@@ -1,4 +1,3 @@
-import type React from 'react';
 import { Clock, Pause, Play, Repeat, Star, Tag } from 'lucide-react';
 import type { TaskItem, TaskPatch } from '../../../shared/types';
 import { formatDurationCompact } from '../../utils/format';
@@ -13,7 +12,7 @@ interface EditorPropsBarProps {
   onPause: () => Promise<void>;
 }
 
-export const EditorPropsBar: React.FC<EditorPropsBarProps> = ({
+export function EditorPropsBar({
   task,
   getTagColor,
   isRunningThis,
@@ -21,61 +20,63 @@ export const EditorPropsBar: React.FC<EditorPropsBarProps> = ({
   onUpdate,
   onFocus,
   onPause,
-}) => (
-  <div className="editor-props-row">
-    <button
-      type="button"
-      className={`editor-prop-chip ${task.tag ? 'has-val' : ''}`}
-      onClick={e => onToggleTagPicker(e.currentTarget.getBoundingClientRect())}
-    >
-      {task.tag ? (
-        <>
-          <span className="p-dot" style={{ background: getTagColor(task.tag) }} />
-          {task.tag}
-        </>
-      ) : (
-        <>
-          <Tag size={10} />
-          Add tag
-        </>
-      )}
-    </button>
-
-    <button
-      type="button"
-      className={`editor-prop-chip ${task.pinned ? 'amber' : ''}`}
-      onClick={() => void onUpdate({ pinned: !task.pinned })}
-    >
-      <Star size={10} fill={task.pinned ? 'currentColor' : 'none'} />
-      {task.pinned ? 'Priority' : 'Star'}
-    </button>
-
-    <button
-      type="button"
-      className={`editor-prop-chip ${task.daily ? 'sky' : ''}`}
-      onClick={() => void onUpdate({ daily: !task.daily })}
-      title="Auto-resets unchecked every morning at midnight"
-    >
-      <Repeat size={10} />
-      Daily
-    </button>
-
-    {!task.completed && (
+}: EditorPropsBarProps) {
+  return (
+    <div className="editor-props-row">
       <button
         type="button"
-        className={`editor-prop-chip ${isRunningThis ? 'mint' : ''}`}
-        onClick={() => void (isRunningThis ? onPause() : onFocus())}
+        className={`editor-prop-chip ${task.tag ? 'has-val' : ''}`}
+        onClick={e => onToggleTagPicker(e.currentTarget.getBoundingClientRect())}
       >
-        {isRunningThis ? <Pause size={10} /> : <Play size={10} />}
-        {isRunningThis ? 'Focusing' : 'Focus'}
+        {task.tag ? (
+          <>
+            <span className="p-dot" style={{ background: getTagColor(task.tag) }} />
+            {task.tag}
+          </>
+        ) : (
+          <>
+            <Tag size={10} />
+            Add tag
+          </>
+        )}
       </button>
-    )}
 
-    {task.totalSeconds > 0 && (
-      <span className="editor-time-meta tabular">
-        <Clock size={10} />
-        {formatDurationCompact(task.totalSeconds)}
-      </span>
-    )}
-  </div>
-);
+      <button
+        type="button"
+        className={`editor-prop-chip ${task.pinned ? 'amber' : ''}`}
+        onClick={() => onUpdate({ pinned: !task.pinned })}
+      >
+        <Star size={10} fill={task.pinned ? 'currentColor' : 'none'} />
+        {task.pinned ? 'Priority' : 'Star'}
+      </button>
+
+      <button
+        type="button"
+        className={`editor-prop-chip ${task.daily ? 'sky' : ''}`}
+        onClick={() => onUpdate({ daily: !task.daily })}
+        title="Auto-resets unchecked every morning at midnight"
+      >
+        <Repeat size={10} />
+        Daily
+      </button>
+
+      {!task.completed && (
+        <button
+          type="button"
+          className={`editor-prop-chip ${isRunningThis ? 'mint' : ''}`}
+          onClick={isRunningThis ? onPause : onFocus}
+        >
+          {isRunningThis ? <Pause size={10} /> : <Play size={10} />}
+          {isRunningThis ? 'Focusing' : 'Focus'}
+        </button>
+      )}
+
+      {task.totalSeconds > 0 && (
+        <span className="editor-time-meta tabular">
+          <Clock size={10} />
+          {formatDurationCompact(task.totalSeconds)}
+        </span>
+      )}
+    </div>
+  );
+}

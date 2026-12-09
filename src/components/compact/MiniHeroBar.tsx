@@ -25,11 +25,98 @@ interface MiniHeroBarProps {
 
 function progressBarColor(locked: boolean, running: boolean): string {
   if (locked) return '#f43f5e';
+
   if (running) return '#2dd4a0';
+
   return 'rgba(255,255,255,0.24)';
 }
 
-export const MiniHeroBar: React.FC<MiniHeroBarProps> = ({
+interface MiniHeroControlsProps {
+  alwaysOnTop: boolean;
+  running: boolean;
+  remainingSeconds: number;
+  upNextCount: number;
+  drawerOpen: boolean;
+  onTogglePin: () => Promise<void>;
+  onExpand: () => void;
+  onHideToTray: () => Promise<void>;
+  onToggleTimer: () => Promise<void>;
+  onToggleDrawer: () => void;
+}
+
+function MiniHeroControls({
+  alwaysOnTop,
+  running,
+  remainingSeconds,
+  upNextCount,
+  drawerOpen,
+  onTogglePin,
+  onExpand,
+  onHideToTray,
+  onToggleTimer,
+  onToggleDrawer,
+}: MiniHeroControlsProps) {
+  return (
+    <div className="mini-hero-right">
+      <div className="mini-hover-win">
+        <button
+          type="button"
+          className={`icon-btn mini-win-btn ${alwaysOnTop ? 'active' : ''}`}
+          onClick={onTogglePin}
+          title={alwaysOnTop ? 'Pinned on top' : 'Pin always on top'}
+        >
+          {alwaysOnTop ? <Pin size={11} /> : <PinOff size={11} />}
+        </button>
+
+        <button
+          type="button"
+          className="icon-btn mini-win-btn"
+          onClick={onExpand}
+          title="Expand full HUD"
+        >
+          <Maximize2 size={11} />
+        </button>
+
+        <button
+          type="button"
+          className="icon-btn mini-win-btn"
+          onClick={onHideToTray}
+          title="Hide to tray"
+        >
+          <Minus size={11} />
+        </button>
+      </div>
+
+      <span className={`tabular mini-hero-clock ${running ? 'running' : ''}`}>
+        {formatClock(remainingSeconds)}
+      </span>
+
+      <button
+        type="button"
+        className={`strip-play ${running ? 'running' : ''}`}
+        style={{ width: 25, height: 25 }}
+        onClick={onToggleTimer}
+        title={running ? 'Pause timer' : 'Start focus'}
+      >
+        {running ? <Pause size={11} /> : <Play size={11} style={{ marginLeft: 1 }} />}
+      </button>
+
+      {upNextCount > 0 && (
+        <button
+          type="button"
+          className={`mini-collapse-btn ${drawerOpen ? 'open' : ''}`}
+          onClick={onToggleDrawer}
+          title={drawerOpen ? 'Hide up-next list' : `Show ${String(upNextCount)} up-next tasks`}
+        >
+          {!drawerOpen && <span className="tabular">{upNextCount}</span>}
+          <ChevronDown size={12} className="mini-chevron" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function MiniHeroBar({
   activeTask,
   activeCompleting,
   upNextCount,
@@ -45,7 +132,7 @@ export const MiniHeroBar: React.FC<MiniHeroBarProps> = ({
   onHideToTray,
   onToggleTimer,
   onToggleDrawer,
-}) => {
+}: MiniHeroBarProps) {
   const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.target instanceof HTMLElement && e.target.closest('button')) return;
     onExpand();
@@ -73,6 +160,7 @@ export const MiniHeroBar: React.FC<MiniHeroBarProps> = ({
               {activeTask ? activeTask.title : 'All tasks complete'}
             </span>
           </div>
+
           <div className="mini-hero-sub">
             {activeTask?.tag && (
               <span className="project-dot-label" style={{ fontSize: 10 }}>
@@ -80,6 +168,7 @@ export const MiniHeroBar: React.FC<MiniHeroBarProps> = ({
                 {activeTask.tag}
               </span>
             )}
+
             {locked && (
               <span
                 style={{
@@ -98,60 +187,18 @@ export const MiniHeroBar: React.FC<MiniHeroBarProps> = ({
         </div>
       </div>
 
-      <div className="mini-hero-right">
-        <div className="mini-hover-win">
-          <button
-            type="button"
-            className={`icon-btn mini-win-btn ${alwaysOnTop ? 'active' : ''}`}
-            onClick={() => void onTogglePin()}
-            title={alwaysOnTop ? 'Pinned on top' : 'Pin always on top'}
-          >
-            {alwaysOnTop ? <Pin size={11} /> : <PinOff size={11} />}
-          </button>
-          <button
-            type="button"
-            className="icon-btn mini-win-btn"
-            onClick={onExpand}
-            title="Expand full HUD"
-          >
-            <Maximize2 size={11} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn mini-win-btn"
-            onClick={() => void onHideToTray()}
-            title="Hide to tray"
-          >
-            <Minus size={11} />
-          </button>
-        </div>
-
-        <span className={`tabular mini-hero-clock ${running ? 'running' : ''}`}>
-          {formatClock(remainingSeconds)}
-        </span>
-
-        <button
-          type="button"
-          className={`strip-play ${running ? 'running' : ''}`}
-          style={{ width: 25, height: 25 }}
-          onClick={() => void onToggleTimer()}
-          title={running ? 'Pause timer' : 'Start focus'}
-        >
-          {running ? <Pause size={11} /> : <Play size={11} style={{ marginLeft: 1 }} />}
-        </button>
-
-        {upNextCount > 0 && (
-          <button
-            type="button"
-            className={`mini-collapse-btn ${drawerOpen ? 'open' : ''}`}
-            onClick={onToggleDrawer}
-            title={drawerOpen ? 'Hide up-next list' : `Show ${String(upNextCount)} up-next tasks`}
-          >
-            {!drawerOpen && <span className="tabular">{upNextCount}</span>}
-            <ChevronDown size={12} className="mini-chevron" />
-          </button>
-        )}
-      </div>
+      <MiniHeroControls
+        alwaysOnTop={alwaysOnTop}
+        running={running}
+        remainingSeconds={remainingSeconds}
+        upNextCount={upNextCount}
+        drawerOpen={drawerOpen}
+        onTogglePin={onTogglePin}
+        onExpand={onExpand}
+        onHideToTray={onHideToTray}
+        onToggleTimer={onToggleTimer}
+        onToggleDrawer={onToggleDrawer}
+      />
 
       <div className="razor-progress">
         <div
@@ -164,4 +211,4 @@ export const MiniHeroBar: React.FC<MiniHeroBarProps> = ({
       </div>
     </div>
   );
-};
+}

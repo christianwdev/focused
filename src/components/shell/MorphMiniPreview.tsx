@@ -1,4 +1,3 @@
-import type React from 'react';
 import { ChevronDown, Pause, Play } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
 import { formatClock } from '../../utils/format';
@@ -17,11 +16,13 @@ interface MorphMiniPreviewProps {
 
 function getBarColor(locked: boolean, running: boolean): string {
   if (locked) return '#f43f5e';
+
   if (running) return '#2dd4a0';
+
   return 'rgba(255,255,255,0.24)';
 }
 
-export const MorphMiniPreview: React.FC<MorphMiniPreviewProps> = ({
+export function MorphMiniPreview({
   activeTask,
   running,
   locked,
@@ -30,7 +31,7 @@ export const MorphMiniPreview: React.FC<MorphMiniPreviewProps> = ({
   progressPct,
   visible,
   fromBottom,
-}) => {
+}: MorphMiniPreviewProps) {
   const layerClass = `morph-layer morph-mini-layer ${visible ? 'is-visible' : 'is-hidden'} ${
     fromBottom ? 'from-bottom' : 'from-top'
   }`;
@@ -92,4 +93,4 @@ export const MorphMiniPreview: React.FC<MorphMiniPreviewProps> = ({
       </div>
     </div>
   );
-};
+}

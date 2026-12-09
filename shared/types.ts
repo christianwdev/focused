@@ -83,6 +83,7 @@ interface BlockEvent {
 }
 
 export type ViewMode = 'full' | 'pill';
+
 export type CornerAnchor = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 export interface AppSettings {

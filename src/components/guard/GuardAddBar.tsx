@@ -52,6 +52,7 @@ async function submitPreset(
   if (preset.kind === 'site') {
     return onAddSite({ name: preset.name, domain: preset.domain, alwaysBlock: false });
   }
+
   return onAddApp({
     name: preset.name,
     processName: preset.processName,
@@ -71,11 +72,13 @@ async function submitUnifiedQuery(
 ): Promise<boolean> {
   const lower = raw.toLowerCase();
   const preset = findMatchingPreset(lower);
+
   if (preset) return submitPreset(preset, onAddApp, onAddSite);
 
   const running = runningApps.find(
     r => r.displayName.toLowerCase() === lower || r.processName.toLowerCase() === lower,
   );
+
   if (running) {
     return onAddApp({
       name: running.displayName,
@@ -84,9 +87,11 @@ async function submitUnifiedQuery(
       blockDuringFocus: true,
     });
   }
+
   if (looksLikeWebsite(raw)) {
     return onAddSite({ name: '', domain: raw, alwaysBlock: false });
   }
+
   return onAddApp({
     name: raw.replace(/\.exe$/i, ''),
     processName: raw,
@@ -99,63 +104,64 @@ interface OpenAppsPopoverProps {
   apps: RunningProcessInfo[];
   scanning: boolean;
   onRefresh: () => Promise<void>;
-  onPickApp: (proc: RunningProcessInfo) => void;
+  onPickApp: (proc: RunningProcessInfo) => Promise<void>;
   onClose: () => void;
 }
 
-const OpenAppsPopover: React.FC<OpenAppsPopoverProps> = ({
-  apps,
-  scanning,
-  onRefresh,
-  onPickApp,
-  onClose,
-}) => (
-  <div className="guard-picker-popover">
-    <div className="guard-picker-head">
-      <span>Running Windows Apps</span>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-        <button
-          type="button"
-          className="guard-picker-close"
-          onClick={() => void onRefresh()}
-          disabled={scanning}
-          title="Refresh open apps"
-        >
-          <RefreshCw size={11} className={scanning ? 'spin' : ''} />
-        </button>
-        <button type="button" className="guard-picker-close" onClick={onClose}>
-          <X size={12} />
-        </button>
-      </div>
-    </div>
-
-    {apps.length > 0 ? (
-      <div className="guard-running-list">
-        {apps.map(proc => (
+function OpenAppsPopover({ apps, scanning, onRefresh, onPickApp, onClose }: OpenAppsPopoverProps) {
+  return (
+    <div className="guard-picker-popover">
+      <div className="guard-picker-head">
+        <span>Running Windows Apps</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <button
-            key={proc.processName}
             type="button"
-            className="guard-picker-item"
-            onClick={() => onPickApp(proc)}
+            className="guard-picker-close"
+            onClick={onRefresh}
+            disabled={scanning}
+            title="Refresh open apps"
           >
-            <div className="guard-item-info">
-              <span className="guard-running-name">{proc.displayName}</span>
-              <span className="guard-item-sub tabular">{proc.processName}</span>
-            </div>
-            <span className="guard-picker-add">
-              <Plus size={11} />
-              Block
-            </span>
+            <RefreshCw size={11} className={scanning ? 'spin' : ''} />
           </button>
-        ))}
+          <button
+            type="button"
+            className="guard-picker-close"
+            aria-label="Close running apps popover"
+            onClick={onClose}
+          >
+            <X size={12} />
+          </button>
+        </div>
       </div>
-    ) : (
-      <div className="guard-drawer-empty">
-        {scanning ? 'Scanning open Windows apps...' : 'All open apps are already added.'}
-      </div>
-    )}
-  </div>
-);
+
+      {apps.length > 0 ? (
+        <div className="guard-running-list">
+          {apps.map(proc => (
+            <button
+              key={proc.processName}
+              type="button"
+              className="guard-picker-item"
+              onClick={() => onPickApp(proc)}
+            >
+              <div className="guard-item-info">
+                <span className="guard-running-name">{proc.displayName}</span>
+                <span className="guard-item-sub tabular">{proc.processName}</span>
+              </div>
+              <span className="guard-picker-add">
+                <Plus size={11} />
+                Block
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="guard-drawer-empty">
+          {scanning ? 'Scanning open Windows apps...' : 'All open apps are already added.'}
+        </div>
+      )}
+    </div>
+  );
+}
 
 interface GuardAddBarProps {
   existingProcesses: Set<string>;
@@ -166,14 +172,14 @@ interface GuardAddBarProps {
   onAddSite: (payload: { name: string; domain: string; alwaysBlock?: boolean }) => Promise<boolean>;
 }
 
-export const GuardAddBar: React.FC<GuardAddBarProps> = ({
+export function GuardAddBar({
   existingProcesses,
   existingDomains,
   onError,
   onGetRunningApps,
   onAddApp,
   onAddSite,
-}) => {
+}: GuardAddBarProps) {
   const [query, setQuery] = useState('');
   const [openAppsOpen, setOpenAppsOpen] = useState(false);
   const [runningApps, setRunningApps] = useState<RunningProcessInfo[]>([]);
@@ -182,16 +188,20 @@ export const GuardAddBar: React.FC<GuardAddBarProps> = ({
 
   useEffect(() => {
     if (!openAppsOpen) return undefined;
+
     const onDown = (e: MouseEvent) => {
       if (pickerRef.current && e.target instanceof Node && !pickerRef.current.contains(e.target)) {
         setOpenAppsOpen(false);
       }
     };
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpenAppsOpen(false);
     };
+
     window.addEventListener('mousedown', onDown, true);
     window.addEventListener('keydown', onKey, true);
+
     return () => {
       window.removeEventListener('mousedown', onDown, true);
       window.removeEventListener('keydown', onKey, true);
@@ -200,6 +210,7 @@ export const GuardAddBar: React.FC<GuardAddBarProps> = ({
 
   const scanRunning = async () => {
     setScanning(true);
+
     try {
       setRunningApps(await onGetRunningApps());
     } catch {
@@ -212,7 +223,9 @@ export const GuardAddBar: React.FC<GuardAddBarProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const raw = query.trim();
+
     if (!raw) return;
+
     if (await submitUnifiedQuery(raw, runningApps, onAddApp, onAddSite)) {
       setQuery('');
       setOpenAppsOpen(false);
@@ -226,9 +239,12 @@ export const GuardAddBar: React.FC<GuardAddBarProps> = ({
   );
 
   const normQuery = query.trim().toLowerCase();
+
   const filteredRunning = runningApps.filter(proc => {
     if (existingProcesses.has(proc.processName.toLowerCase())) return false;
+
     if (!normQuery) return true;
+
     return (
       proc.displayName.toLowerCase().includes(normQuery) ||
       proc.processName.toLowerCase().includes(normQuery)
@@ -238,7 +254,7 @@ export const GuardAddBar: React.FC<GuardAddBarProps> = ({
   return (
     <>
       <div className="guard-picker-wrap" ref={pickerRef}>
-        <form onSubmit={e => void handleSubmit(e)} className="guard-add-bar">
+        <form onSubmit={handleSubmit} className="guard-add-bar">
           {looksLikeWebsite(query) ? (
             <Globe size={13} className="guard-add-icon" />
           ) : (
@@ -246,6 +262,7 @@ export const GuardAddBar: React.FC<GuardAddBarProps> = ({
           )}
           <input
             className="guard-add-input"
+            aria-label="Website domain or app executable to block"
             placeholder="Block a site or app (x.com, discord.exe)..."
             value={query}
             onChange={e => setQuery(e.target.value)}
@@ -260,10 +277,11 @@ export const GuardAddBar: React.FC<GuardAddBarProps> = ({
               type="button"
               className={`guard-mini-btn ${openAppsOpen ? 'active' : ''}`}
               title="Pick from currently open Windows apps"
-              onClick={() => {
+              onClick={async () => {
                 const next = !openAppsOpen;
                 setOpenAppsOpen(next);
-                if (next) void scanRunning();
+
+                if (next) await scanRunning();
               }}
             >
               <AppWindow size={10} />
@@ -278,19 +296,18 @@ export const GuardAddBar: React.FC<GuardAddBarProps> = ({
             scanning={scanning}
             onRefresh={scanRunning}
             onClose={() => setOpenAppsOpen(false)}
-            onPickApp={proc => {
-              void onAddApp({
+            onPickApp={async proc => {
+              const ok = await onAddApp({
                 name: proc.displayName,
                 processName: proc.processName,
                 dailyLimitMinutes: null,
                 blockDuringFocus: true,
-              }).then(ok => {
-                if (ok) {
-                  setQuery('');
-                  setOpenAppsOpen(false);
-                }
-                return undefined;
               });
+
+              if (ok) {
+                setQuery('');
+                setOpenAppsOpen(false);
+              }
             }}
           />
         )}
@@ -303,7 +320,7 @@ export const GuardAddBar: React.FC<GuardAddBarProps> = ({
               key={preset.kind === 'site' ? preset.domain : preset.processName}
               type="button"
               className="guard-quick-chip"
-              onClick={() => void submitPreset(preset, onAddApp, onAddSite)}
+              onClick={() => submitPreset(preset, onAddApp, onAddSite)}
             >
               <Plus size={10} />
               {preset.name}
@@ -313,4 +330,4 @@ export const GuardAddBar: React.FC<GuardAddBarProps> = ({
       )}
     </>
   );
-};
+}

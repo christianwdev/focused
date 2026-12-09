@@ -1,24 +1,15 @@
-import type React from 'react';
 import { Flame } from 'lucide-react';
 import type { AppState } from '../../../shared/types';
 import {
+  buildLast7Days,
   computeStreak,
+  type DayWorkPoint,
   formatDurationCompact,
   formatTimeOfDay,
   getTodayKey,
 } from '../../utils/format';
 
-interface DayPoint {
-  key: string;
-  label: string;
-  secs: number;
-  isToday: boolean;
-}
-
-const WeekWorkChart: React.FC<{ days: DayPoint[]; goalMinutes: number }> = ({
-  days,
-  goalMinutes,
-}) => {
+function WeekWorkChart({ days, goalMinutes }: { days: DayWorkPoint[]; goalMinutes: number }) {
   const total7dSeconds = days.reduce((acc, d) => acc + d.secs, 0);
   const goalSeconds = Math.max(60, goalMinutes * 60);
   const maxBarSeconds = Math.max(goalSeconds, ...days.map(d => d.secs), 1800);
@@ -71,14 +62,15 @@ const WeekWorkChart: React.FC<{ days: DayPoint[]; goalMinutes: number }> = ({
       </div>
     </div>
   );
-};
+}
 
 interface FocusStatsSectionProps {
   state: AppState;
 }
 
-export const FocusStatsSection: React.FC<FocusStatsSectionProps> = ({ state }) => {
+export function FocusStatsSection({ state }: FocusStatsSectionProps) {
   const todayKey = getTodayKey();
+
   const today = state.dailyStats[todayKey] ?? {
     date: todayKey,
     workedSeconds: 0,
@@ -88,19 +80,13 @@ export const FocusStatsSection: React.FC<FocusStatsSectionProps> = ({ state }) =
   };
 
   const streak = computeStreak(state.dailyStats);
+
   const trackedTasks = state.tasks
     .filter(t => t.totalSeconds > 0)
     .toSorted((a, b) => b.totalSeconds - a.totalSeconds)
     .slice(0, 6);
 
-  const last7Days: DayPoint[] = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (6 - i));
-    const key = getTodayKey(d);
-    const secs = state.dailyStats[key]?.workedSeconds ?? 0;
-    const label = i === 6 ? 'Today' : d.toLocaleDateString([], { weekday: 'short' });
-    return { key, label, secs, isToday: i === 6 };
-  });
+  const last7Days = buildLast7Days(state.dailyStats);
 
   return (
     <>
@@ -203,4 +189,4 @@ export const FocusStatsSection: React.FC<FocusStatsSectionProps> = ({ state }) =
       </div>
     </>
   );
-};
+}

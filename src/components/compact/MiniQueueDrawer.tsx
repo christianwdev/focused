@@ -1,4 +1,3 @@
-import type React from 'react';
 import type { TaskItem } from '../../../shared/types';
 import { getTagColor } from '../../utils/tags';
 import { CompletionCheck } from '../CompletionCheck';
@@ -11,13 +10,13 @@ interface MiniQueueDrawerProps {
   onCompleteTask: (task: TaskItem) => void;
 }
 
-export const MiniQueueDrawer: React.FC<MiniQueueDrawerProps> = ({
+export function MiniQueueDrawer({
   tasks,
   open,
   completingIds,
   onFocusTask,
   onCompleteTask,
-}) => {
+}: MiniQueueDrawerProps) {
   if (tasks.length === 0) return null;
 
   return (
@@ -32,11 +31,6 @@ export const MiniQueueDrawer: React.FC<MiniQueueDrawerProps> = ({
               <div
                 key={task.id}
                 className={`mini-queue-row ${tierClass} ${isCompleting ? 'completing' : ''}`}
-                onClick={e => {
-                  if (e.target instanceof HTMLElement && e.target.closest('button')) return;
-                  void onFocusTask(task.id);
-                }}
-                title="Click to focus this task"
               >
                 <CompletionCheck
                   completing={isCompleting}
@@ -49,9 +43,14 @@ export const MiniQueueDrawer: React.FC<MiniQueueDrawerProps> = ({
                   <span className="p-dot" style={{ background: getTagColor(task.tag) }} />
                 )}
 
-                <span className="mini-queue-title">
+                <button
+                  type="button"
+                  className="mini-queue-title"
+                  onClick={() => onFocusTask(task.id)}
+                  title="Click to focus this task"
+                >
                   <span className="task-name-wrap">{task.title}</span>
-                </span>
+                </button>
               </div>
             );
           })}
@@ -59,4 +58,4 @@ export const MiniQueueDrawer: React.FC<MiniQueueDrawerProps> = ({
       </div>
     </div>
   );
-};
+}

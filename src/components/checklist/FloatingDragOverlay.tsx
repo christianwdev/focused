@@ -1,4 +1,3 @@
-import type React from 'react';
 import { GripVertical } from 'lucide-react';
 import type { FloatingDragState } from '../../hooks/usePointerDrag';
 import { getTagColor } from '../../utils/tags';
@@ -7,7 +6,7 @@ interface FloatingDragOverlayProps {
   drag: FloatingDragState;
 }
 
-export const FloatingDragOverlay: React.FC<FloatingDragOverlayProps> = ({ drag }) => {
+export function FloatingDragOverlay({ drag }: FloatingDragOverlayProps) {
   return (
     <div
       className="floating-drag-card"
@@ -38,4 +37,4 @@ export const FloatingDragOverlay: React.FC<FloatingDragOverlayProps> = ({ drag }
       </div>
     </div>
   );
-};
+}

@@ -1,36 +1,51 @@
-import type React from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { AppState, TaskItem } from '../shared/types';
+import { useCallback, useEffect, useState } from 'react';
+import type { AppState } from '../shared/types';
 import { getFocusedApi } from './bridge/focusedApi';
 import { CompactChecklist } from './components/CompactChecklist';
 import { FullHudShell } from './components/shell/FullHudShell';
 import type { NavTab } from './components/shell/NavBar';
 import { useCloudSync } from './hooks/useCloudSync';
+import { type ToastMessage, useFocusedActions } from './hooks/useFocusedActions';
 import { useWindowMorph } from './hooks/useWindowMorph';
+import { compareOpenTasks } from './utils/tasks';
 
-function compareOpenTasks(a: TaskItem, b: TaskItem): number {
-  if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-  return a.order - b.order;
-}
+const TOAST_DURATION_MS = 5_000;
 
-export const App: React.FC = () => {
+export function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [tab, setTab] = useState<NavTab>('tasks');
   const [settingsTab, setSettingsTab] = useState<'account' | 'general' | null>(null);
   const [focusMenuOpen, setFocusMenuOpen] = useState(false);
-  const [toast, setToast] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const showInfoToast = useCallback((text: string) => setToast({ kind: 'info', text }), []);
+
   const handleBeforeCollapse = useCallback(() => {
     setFocusMenuOpen(false);
     setSettingsTab(null);
   }, []);
+
   const handleSetMiniExpanded = useCallback(
     (expanded: boolean) => getFocusedApi().setMiniExpanded(expanded),
     [],
   );
 
-  const sync = useCloudSync({ state, onStateApplied: setState, onInfoToast: showInfoToast });
+  const actions = useFocusedActions({ setState, setToast });
+
+  const {
+    syncConfig,
+    syncStatus,
+    syncError,
+    initializeSync,
+    handleAuth,
+    handleSyncNow,
+    handleSignOut,
+  } = useCloudSync({
+    state,
+    onStateApplied: setState,
+    onInfoToast: showInfoToast,
+  });
+
   const { morph, handleSetViewMode } = useWindowMorph({
     onBeforeCollapse: handleBeforeCollapse,
     onStateUpdated: setState,
@@ -39,31 +54,33 @@ export const App: React.FC = () => {
   useEffect(() => {
     let mounted = true;
     const api = getFocusedApi();
-    void (async () => {
+
+    async function loadInitialState() {
       const [initial, cfg] = await Promise.all([api.getState(), api.getSyncConfig()]);
+
       if (!mounted) return;
       setState(initial);
-      sync.initializeSync(initial, cfg);
-    })();
+      initializeSync(initial, cfg);
+    }
+
+    loadInitialState().catch(console.error);
+
     const unsubscribe = api.onStateUpdate(next => {
       if (mounted) setState(next);
     });
+
     return () => {
       mounted = false;
       unsubscribe();
     };
-  }, [sync.initializeSync]);
+  }, [initializeSync]);
 
   useEffect(() => {
     if (!toast) return undefined;
-    const id = setTimeout(() => setToast(null), 5000);
+    const id = setTimeout(() => setToast(null), TOAST_DURATION_MS);
+
     return () => clearTimeout(id);
   }, [toast]);
-
-  const openTasks = useMemo(
-    () => (state ? state.tasks.filter(t => !t.completed).toSorted(compareOpenTasks) : []),
-    [state],
-  );
 
   if (!state) {
     return (
@@ -73,10 +90,10 @@ export const App: React.FC = () => {
     );
   }
 
-  const api = getFocusedApi();
-  const handleToggleTimer = async () => {
-    setState(state.timer.running ? await api.pauseTimer() : await api.startTimer());
-  };
+  const openTasks = state.tasks.filter(t => !t.completed).toSorted(compareOpenTasks);
+
+  const handleToggleTimer = () =>
+    state.timer.running ? actions.pauseTimer() : actions.startTimer();
 
   const isCompact =
     (state.settings.viewMode && state.settings.viewMode !== 'full') || state.settings.compactMode;
@@ -88,12 +105,10 @@ export const App: React.FC = () => {
         onExpand={currentCardH => handleSetViewMode('full', currentCardH)}
         onSetMiniExpanded={handleSetMiniExpanded}
         onToggleTimer={handleToggleTimer}
-        onFocusTask={async taskId => setState(await api.startTimer({ taskId }))}
-        onCompleteTask={async taskId => setState(await api.updateTask(taskId, { completed: true }))}
-        onTogglePin={async () =>
-          setState(await api.updateSettings({ alwaysOnTop: !state.settings.alwaysOnTop }))
-        }
-        onHideToTray={() => api.minimizeToTray()}
+        onFocusTask={actions.startTimer}
+        onCompleteTask={taskId => actions.updateTask(taskId, { completed: true })}
+        onTogglePin={() => actions.updateSettings({ alwaysOnTop: !state.settings.alwaysOnTop })}
+        onHideToTray={actions.minimizeToTray}
       />
     );
   }
@@ -102,24 +117,24 @@ export const App: React.FC = () => {
     <FullHudShell
       state={state}
       openTasks={openTasks}
+      actions={actions}
       tab={tab}
       settingsTab={settingsTab}
       focusMenuOpen={focusMenuOpen}
       toast={toast}
       morph={morph}
-      syncConfig={sync.syncConfig}
-      syncStatus={sync.syncStatus}
-      syncError={sync.syncError}
-      setState={setState}
+      syncConfig={syncConfig}
+      syncStatus={syncStatus}
+      syncError={syncError}
       setTab={setTab}
       setSettingsTab={setSettingsTab}
       setFocusMenuOpen={setFocusMenuOpen}
       setToast={setToast}
       onToggleTimer={handleToggleTimer}
       onSetViewMode={handleSetViewMode}
-      onAuth={sync.handleAuth}
-      onSyncNow={sync.handleSyncNow}
-      onSignOut={sync.handleSignOut}
+      onAuth={handleAuth}
+      onSyncNow={handleSyncNow}
+      onSignOut={handleSignOut}
     />
   );
-};
+}

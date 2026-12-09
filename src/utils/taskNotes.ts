@@ -13,6 +13,7 @@ export function parseTaskNotes(raw: string): { body: string; steps: SubStep[] } 
     const match = line.match(/^\s*(?:-\s*)?\[([ xX])\]\s+(.*)$/);
     const checkMark = match?.[1];
     const stepText = match?.[2];
+
     if (checkMark !== undefined && stepText !== undefined) {
       steps.push({ done: checkMark.toLowerCase() === 'x', text: stepText });
     } else {
@@ -29,12 +30,27 @@ export function parseTaskNotes(raw: string): { body: string; steps: SubStep[] } 
 export function serializeTaskNotes(body: string, steps: SubStep[]): string {
   const parts: string[] = [];
   const trimmedBody = body.trimEnd();
+
   if (trimmedBody) parts.push(trimmedBody);
+
   for (const step of steps) {
     const trimmedText = step.text.trim();
+
     if (trimmedText) {
       parts.push(`[${step.done ? 'x' : ' '}] ${trimmedText}`);
     }
   }
+
   return parts.join('\n');
+}
+
+export function getSubstepKeys(steps: SubStep[]): string[] {
+  const counts = new Map<string, number>();
+
+  return steps.map(step => {
+    const seen = (counts.get(step.text) ?? 0) + 1;
+    counts.set(step.text, seen);
+
+    return `${step.text}#${String(seen)}`;
+  });
 }

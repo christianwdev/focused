@@ -6,8 +6,10 @@ describe('taskNotes', () => {
   it('parses mixed notes body and markdown checkboxes with CRLF and dashes', () => {
     const raw =
       'Context line\r\n[ ] First step\r\n- [x] Done step\r\n  - [X] Uppercase done\r\nTrailing note';
+
     const parsed = parseTaskNotes(raw);
     expect(parsed.body).toBe('Context line\nTrailing note');
+
     expect(parsed.steps).toEqual([
       { text: 'First step', done: false },
       { text: 'Done step', done: true },
@@ -20,6 +22,7 @@ describe('taskNotes', () => {
       { text: '   ', done: false },
       { text: 'Ship tests', done: true },
     ]);
+
     expect(serialized).toBe('Notes\n[x] Ship tests');
   });
 
@@ -30,6 +33,7 @@ describe('taskNotes', () => {
         .filter(s => !s.includes('\n') && !s.includes('\r') && s.trim().length > 0),
       done: fc.boolean(),
     });
+
     const bodyLineArb = fc
       .string({ maxLength: 40 })
       .filter(s => !s.includes('\n') && !s.includes('\r') && !/^\s*(?:-\s*)?\[[ xX]\]\s+/.test(s));

@@ -15,19 +15,22 @@ interface CompletionCheckProps {
 
 function getRingClass(completing: boolean, checked: boolean): string {
   if (completing) return 'completing';
+
   if (checked) return 'checked';
+
   return '';
 }
 
-export const CompletionCheck: React.FC<CompletionCheckProps> = ({
+export function CompletionCheck({
   checked = false,
   completing,
   size = 'default',
   title,
   onClick,
-}) => {
+}: CompletionCheckProps) {
   const isCompact = size === 'compact';
   const ringClass = getRingClass(completing, checked);
+
   const wrapStyle: React.CSSProperties | undefined = isCompact
     ? { width: 14, height: 14, marginTop: 0 }
     : undefined;
@@ -48,10 +51,11 @@ export const CompletionCheck: React.FC<CompletionCheckProps> = ({
           <span className="check-ripple" />
           {SPARK_ANGLES.map(deg => {
             const sparkStyle: SparkStyle = { '--a': `${String(deg)}deg` };
+
             return <span key={deg} className="check-spark" style={sparkStyle} />;
           })}
         </>
       )}
     </div>
   );
-};
+}

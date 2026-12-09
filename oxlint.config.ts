@@ -6,6 +6,7 @@ export default defineConfig({
     suspicious: 'error',
   },
   plugins: ['eslint', 'typescript', 'oxc', 'import', 'promise', 'unicorn'],
+  jsPlugins: [{ name: '@stylistic', specifier: '@stylistic/eslint-plugin' }],
   env: {
     builtin: true,
     node: true,
@@ -13,9 +14,20 @@ export default defineConfig({
   ignorePatterns: ['**/node_modules/**', 'src-rust/**', 'dist/**', '*.config.ts'],
   rules: {
     'import/no-unassigned-import': 'off',
+    'eslint/no-var': 'error',
+    'eslint/prefer-const': 'error',
+    'eslint/no-void': 'error',
     'eslint/no-extra-boolean-cast': ['error', { enforceForInnerExpressions: true }],
     'eslint/no-new-wrappers': 'error',
-    'eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }],
+    'eslint/no-unused-vars': [
+      'error',
+      {
+        ignoreRestSiblings: true,
+        argsIgnorePattern: '^_',
+        varsIgnorePattern: '^_',
+        caughtErrorsIgnorePattern: '^_',
+      },
+    ],
     'eslint/prefer-object-spread': 'error',
     'eslint/eqeqeq': 'error',
     'eslint/no-underscore-dangle': ['error', { allow: ['_id'] }],
@@ -27,12 +39,25 @@ export default defineConfig({
     'eslint/max-depth': ['error', 4],
     'eslint/no-nested-ternary': 'error',
     'eslint/no-else-return': 'error',
-    'typescript/consistent-type-imports': 'error',
+    'oxc/no-accumulating-spread': 'error',
+    'typescript/ban-ts-comment': 'error',
+    'typescript/consistent-type-imports': [
+      'error',
+      { prefer: 'type-imports', fixStyle: 'separate-type-imports' },
+    ],
     'typescript/no-explicit-any': 'error',
     'typescript/no-non-null-assertion': 'error',
+    'typescript/no-unnecessary-type-conversion': 'error',
     'unicorn/prefer-node-protocol': 'error',
     'typescript/no-floating-promises': 'error',
-    'typescript/no-misused-promises': 'error',
+    'typescript/no-misused-promises': [
+      'error',
+      {
+        checksVoidReturn: {
+          attributes: false,
+        },
+      },
+    ],
     'typescript/await-thenable': 'error',
     'typescript/no-unsafe-argument': 'error',
     'typescript/no-unsafe-assignment': 'error',
@@ -46,6 +71,52 @@ export default defineConfig({
     'typescript/prefer-promise-reject-errors': 'error',
     'typescript/only-throw-error': 'error',
     'typescript/no-base-to-string': 'error',
+    '@stylistic/no-multiple-empty-lines': ['error', { max: 1, maxBOF: 0, maxEOF: 0 }],
+    '@stylistic/lines-around-comment': [
+      'error',
+      {
+        beforeLineComment: true,
+        allowBlockStart: true,
+        allowClassStart: true,
+        allowObjectStart: true,
+        allowArrayStart: true,
+        allowTypeStart: true,
+        allowInterfaceStart: true,
+        allowEnumStart: true,
+        allowModuleStart: true,
+      },
+    ],
+    '@stylistic/padding-line-between-statements': [
+      'error',
+      { blankLine: 'always', prev: 'import', next: '*' },
+      { blankLine: 'any', prev: 'import', next: 'import' },
+      {
+        blankLine: 'always',
+        prev: '*',
+        next: ['export', 'function', 'class', 'interface', 'type'],
+      },
+      {
+        blankLine: 'always',
+        prev: ['function', 'class', 'interface', 'type'],
+        next: '*',
+      },
+      {
+        blankLine: 'always',
+        prev: '*',
+        next: ['multiline-const', 'multiline-let', 'multiline-var', 'multiline-expression'],
+      },
+      {
+        blankLine: 'always',
+        prev: ['multiline-const', 'multiline-let', 'multiline-var', 'multiline-expression'],
+        next: '*',
+      },
+      {
+        blankLine: 'always',
+        prev: '*',
+        next: ['return', 'if', 'switch', 'try', 'for', 'while', 'do'],
+      },
+      { blankLine: 'always', prev: 'block-like', next: '*' },
+    ],
   },
   overrides: [
     {
@@ -57,6 +128,33 @@ export default defineConfig({
       },
       rules: {
         'react/react-in-jsx-scope': 'off',
+        'react/rules-of-hooks': 'error',
+        'react/exhaustive-deps': 'error',
+        'react/error-boundaries': 'error',
+        'react/globals': 'error',
+        'react/immutability': 'error',
+        'react/incompatible-library': 'error',
+        'react/preserve-manual-memoization': 'error',
+        'react/purity': 'error',
+        'react/refs': 'error',
+        'react/set-state-in-effect': 'error',
+        'react/set-state-in-render': 'error',
+        'react/static-components': 'error',
+        'react/unsupported-syntax': 'error',
+        'react/use-memo': 'error',
+        'react/no-deriving-state-in-effects': 'error',
+        'react/no-unstable-nested-components': 'error',
+        'react/no-array-index-key': 'error',
+        'react/button-has-type': 'error',
+        'react/jsx-no-useless-fragment': 'error',
+        'react/jsx-fragments': ['error', 'syntax'],
+        'react/function-component-definition': [
+          'error',
+          {
+            namedComponents: 'function-declaration',
+            unnamedComponents: 'arrow-function',
+          },
+        ],
         'react/self-closing-comp': 'error',
         'react/jsx-boolean-value': ['error', 'never'],
         'react/jsx-curly-brace-presence': ['error', { props: 'never', children: 'never' }],
@@ -115,7 +213,7 @@ export default defineConfig({
           {
             patterns: [
               {
-                group: ['../bridge/*'],
+                group: ['../bridge/*', '../../bridge/*', '**/bridge/*'],
                 message:
                   'UI components should receive actions via props/hooks instead of importing the native bridge directly.',
               },

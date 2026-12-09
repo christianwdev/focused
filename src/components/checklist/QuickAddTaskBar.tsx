@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { extractInlineHashTag, getTagColor, parseTrailingHash } from '../../utils/tags';
 
@@ -10,40 +10,43 @@ interface QuickAddTaskBarProps {
   onAddTask: (title: string, tag: string) => Promise<void>;
 }
 
-export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({
+export function QuickAddTaskBar({
   inputRef,
   allTags,
   selectedTag,
   onAddTask,
-}) => {
+}: QuickAddTaskBarProps) {
   const [newTitle, setNewTitle] = useState('');
   const [pendingTag, setPendingTag] = useState('');
   const [acIndex, setAcIndex] = useState(0);
 
-  const hashMatch = useMemo(() => parseTrailingHash(newTitle), [newTitle]);
-  const acOptions = useMemo(() => {
+  const hashMatch = parseTrailingHash(newTitle);
+
+  const acOptions = (() => {
     if (!hashMatch) return [];
+
     const q = hashMatch.query;
     const matches = allTags.filter(t => t.toLowerCase().includes(q));
     const exact = matches.some(t => t.toLowerCase() === q);
     const items = matches.map(t => ({ label: t, isNew: false }));
+
     if (q.length > 0 && !exact) {
       items.push({ label: q, isNew: true });
     }
+
     return items.slice(0, 6);
-  }, [hashMatch, allTags]);
+  })();
 
-  useEffect(() => {
-    setAcIndex(0);
-  }, [hashMatch?.query]);
-
+  const safeAcIndex = acOptions.length > 0 ? Math.min(acIndex, acOptions.length - 1) : 0;
   const effectivePendingTag = pendingTag || (selectedTag !== 'all' ? selectedTag : '');
 
   const applyAutocompleteTag = (tagLabel: string) => {
     if (!hashMatch) return;
+
     const before = newTitle.slice(0, hashMatch.startIndex).trimEnd();
     setNewTitle(before ? `${before} ` : '');
     setPendingTag(tagLabel);
+    setAcIndex(0);
     inputRef.current?.focus();
   };
 
@@ -52,17 +55,23 @@ export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         setAcIndex(i => (i + 1) % acOptions.length);
+
         return;
       }
+
       if (e.key === 'ArrowUp') {
         e.preventDefault();
         setAcIndex(i => (i - 1 + acOptions.length) % acOptions.length);
+
         return;
       }
+
       if (e.key === 'Tab' || e.key === 'Enter') {
         e.preventDefault();
-        const picked = acOptions[acIndex] ?? acOptions[0];
+        const picked = acOptions[safeAcIndex] ?? acOptions[0];
+
         if (picked) applyAutocompleteTag(picked.label);
+
         return;
       }
     }
@@ -75,23 +84,30 @@ export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const { cleanTitle, extractedTag } = extractInlineHashTag(newTitle);
+
     if (!cleanTitle) return;
+
     await onAddTask(cleanTitle, extractedTag ?? effectivePendingTag);
     setNewTitle('');
     setPendingTag('');
+    setAcIndex(0);
   };
 
   return (
     <div className="command-add-wrap">
-      <form className="command-add" onSubmit={e => void handleSubmit(e)}>
+      <form className="command-add" onSubmit={handleSubmit}>
         <div className="command-add-row">
           <Plus size={14} color="#555b68" />
           <input
             ref={inputRef}
             className="command-input"
+            aria-label="Add a new task"
             placeholder="Add task... type # to tag"
             value={newTitle}
-            onChange={e => setNewTitle(e.target.value)}
+            onChange={e => {
+              setNewTitle(e.target.value);
+              setAcIndex(0);
+            }}
             onKeyDown={handleKeyDown}
           />
           {effectivePendingTag && (
@@ -131,7 +147,7 @@ export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({
             <button
               key={`${opt.label}-${String(opt.isNew)}`}
               type="button"
-              className={`picker-option ${idx === acIndex ? 'selected' : ''}`}
+              className={`picker-option ${idx === safeAcIndex ? 'selected' : ''}`}
               onMouseDown={e => {
                 e.preventDefault();
                 applyAutocompleteTag(opt.label);
@@ -145,4 +161,4 @@ export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({
       )}
     </div>
   );
-};
+}

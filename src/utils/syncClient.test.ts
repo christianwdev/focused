@@ -15,6 +15,7 @@ function stubFetch(handler: () => Promise<Response>) {
   const fn: typeof fetch = Object.assign(handler, {
     preconnect: () => {},
   });
+
   globalThis.fetch = fn;
 }
 
@@ -124,6 +125,7 @@ describe('syncClient fingerprinting', () => {
     const firstTask = b.tasks[0];
     const firstApp = b.guardedApps[0];
     const today = b.dailyStats['2026-06-15'];
+
     if (!firstTask || !firstApp || !today) throw new Error('fixture missing entries');
 
     firstTask.totalSeconds += 1;
@@ -139,6 +141,7 @@ describe('syncClient fingerprinting', () => {
     const a = makeSampleState();
     const b = makeSampleState();
     const c = makeSampleState();
+
     if (!b.tasks[0] || !c.tasks[0]) throw new Error('fixture missing task');
 
     b.tasks[0].totalSeconds = 179; // still floor(179/60) === 2
@@ -173,7 +176,9 @@ describe('syncClient HTTP contract', () => {
       'a@b.dev',
       'secret-password',
     );
+
     expect(res.ok).toBe(true);
+
     if (res.ok) {
       expect(res.config.serverUrl).toBe('https://api.test');
       expect(res.config.sessionToken).toBe('sess-123');
@@ -185,6 +190,7 @@ describe('syncClient HTTP contract', () => {
   it('flags 401 unauthorized on pull and preserves CSRF rotation on push', async () => {
     stubFetch(async () => new Response('', { status: 401 }));
     const pull401 = await pullRemoteState(makeSyncConfig());
+
     expect(pull401).toEqual({
       ok: false,
       unauthorized: true,
@@ -192,6 +198,7 @@ describe('syncClient HTTP contract', () => {
     });
 
     const sample = makeSampleState();
+
     stubFetch(
       async () =>
         new Response(
@@ -216,6 +223,7 @@ describe('syncClient HTTP contract', () => {
 
     const pushed = await pushRemoteState(makeSyncConfig(), sample);
     expect(pushed.ok).toBe(true);
+
     if (pushed.ok) {
       expect(pushed.config.revision).toBe(4);
       expect(pushed.config.csrfToken).toBe('csrf-rotated');

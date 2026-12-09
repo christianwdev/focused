@@ -1,4 +1,3 @@
-import type React from 'react';
 import { useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Loader2, Shield, ShieldCheck } from 'lucide-react';
 import type { AppState } from '../../../shared/types';
@@ -14,27 +13,31 @@ interface HostsFooterStripProps {
 
 function getHostsActionLabel(syncing: boolean, synced: boolean): string {
   if (syncing) return 'Syncing';
+
   return synced ? 'Re-sync' : 'OS Hosts';
 }
 
 function HostsActionIcon({ syncing, synced }: { syncing: boolean; synced: boolean }) {
   if (syncing) return <Loader2 size={10} className="spin" />;
+
   if (synced) return <Check size={10} strokeWidth={2.5} />;
+
   return <Shield size={10} />;
 }
 
-export const HostsFooterStrip: React.FC<HostsFooterStripProps> = ({
+export function HostsFooterStrip({
   hasSites,
   enabledSitesCount,
   hostsSynced,
   recentBlocks,
   onSyncHosts,
-}) => {
+}: HostsFooterStripProps) {
   const [syncingHosts, setSyncingHosts] = useState(false);
   const [recentOpen, setRecentOpen] = useState(false);
 
   const handleSync = async (mode: 'apply' | 'clear') => {
     setSyncingHosts(true);
+
     try {
       await onSyncHosts(mode);
     } finally {
@@ -66,7 +69,7 @@ export const HostsFooterStrip: React.FC<HostsFooterStripProps> = ({
               className={`guard-mini-btn ${hostsSynced ? 'synced' : ''}`}
               disabled={syncingHosts || enabledSitesCount === 0}
               title="Write enabled sites to Windows hosts file for full OS-level network blocking (prompts UAC)"
-              onClick={() => void handleSync('apply')}
+              onClick={() => handleSync('apply')}
             >
               <HostsActionIcon syncing={syncingHosts} synced={hostsSynced} />
               {getHostsActionLabel(syncingHosts, hostsSynced)}
@@ -77,7 +80,7 @@ export const HostsFooterStrip: React.FC<HostsFooterStripProps> = ({
                 className="guard-mini-btn danger"
                 disabled={syncingHosts}
                 title="Remove Focused entries from Windows hosts file"
-                onClick={() => void handleSync('clear')}
+                onClick={() => handleSync('clear')}
               >
                 Clear
               </button>
@@ -119,4 +122,4 @@ export const HostsFooterStrip: React.FC<HostsFooterStripProps> = ({
       )}
     </>
   );
-};
+}

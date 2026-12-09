@@ -1,11 +1,12 @@
-import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Trash2 } from 'lucide-react';
 import type { TaskItem, TaskPatch } from '../../shared/types';
 import { parseTaskNotes, serializeTaskNotes, type SubStep } from '../utils/taskNotes';
 import { EditorPropsBar } from './checklist/EditorPropsBar';
 import { EditorStepsSection } from './checklist/EditorStepsSection';
 import { TagPopover } from './TagPopover';
+
+const NOTES_DEBOUNCE_MS = 360;
 
 interface EditorFooterProps {
   savedLabel: 'idle' | 'saving' | 'saved';
@@ -16,104 +17,116 @@ interface EditorFooterProps {
   onDone: () => void;
 }
 
-const EditorFooter: React.FC<EditorFooterProps> = ({
+function EditorFooter({
   savedLabel,
   confirmDelete,
   onReorder,
   onRequestDelete,
   onConfirmDelete,
   onDone,
-}) => (
-  <div className="editor-footer">
-    <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-      <button
-        type="button"
-        className="icon-btn mini-win-btn"
-        onClick={() => void onReorder('up')}
-        title="Move task up"
-      >
-        <ArrowUp size={12} />
-      </button>
-      <button
-        type="button"
-        className="icon-btn mini-win-btn"
-        onClick={() => void onReorder('down')}
-        title="Move task down"
-      >
-        <ArrowDown size={12} />
-      </button>
-      {savedLabel === 'saved' && <span className="editor-saved-hint">Saved</span>}
-    </div>
-
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      {confirmDelete ? (
+}: EditorFooterProps) {
+  return (
+    <div className="editor-footer">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
         <button
           type="button"
-          className="btn btn-sm btn-danger"
-          onClick={() => void onConfirmDelete()}
+          className="icon-btn mini-win-btn"
+          onClick={() => onReorder('up')}
+          title="Move task up"
         >
-          Confirm delete
+          <ArrowUp size={12} />
         </button>
-      ) : (
+
         <button
           type="button"
-          className="icon-btn danger mini-win-btn"
-          onClick={onRequestDelete}
-          title="Delete task"
+          className="icon-btn mini-win-btn"
+          onClick={() => onReorder('down')}
+          title="Move task down"
         >
-          <Trash2 size={12} />
+          <ArrowDown size={12} />
         </button>
-      )}
-      <button type="button" className="btn btn-sm btn-primary" onClick={onDone}>
-        Done
-      </button>
-    </div>
-  </div>
-);
 
-const EditorTitleRow: React.FC<{
+        {savedLabel === 'saved' && <span className="editor-saved-hint">Saved</span>}
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        {confirmDelete ? (
+          <button type="button" className="btn btn-sm btn-danger" onClick={onConfirmDelete}>
+            Confirm delete
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="icon-btn danger mini-win-btn"
+            onClick={onRequestDelete}
+            title="Delete task"
+          >
+            <Trash2 size={12} />
+          </button>
+        )}
+
+        <button type="button" className="btn btn-sm btn-primary" onClick={onDone}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface EditorTitleRowProps {
   completed: boolean;
   title: string;
-  onToggleComplete: () => void;
+  onToggleComplete: () => Promise<void>;
   onChangeTitle: (value: string) => void;
   onBlur: () => void;
   onEnter: () => void;
   onEscape: () => void;
-}> = ({ completed, title, onToggleComplete, onChangeTitle, onBlur, onEnter, onEscape }) => (
-  <div className="editor-title-row">
-    <button
-      type="button"
-      className={`check-ring ${completed ? 'checked' : ''}`}
-      onClick={onToggleComplete}
-      title={completed ? 'Mark incomplete' : 'Complete task'}
-      style={{ marginTop: 3 }}
-    >
-      {completed && <Check size={10} strokeWidth={3} />}
-    </button>
+}
 
-    <input
-      className="editor-title-input"
-      value={title}
-      onChange={e => onChangeTitle(e.target.value)}
-      onBlur={onBlur}
-      onKeyDown={e => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          onEnter();
-        } else if (e.key === 'Escape') {
-          onEscape();
-        }
-      }}
-      placeholder="Task title..."
-    />
-  </div>
-);
+function EditorTitleRow({
+  completed,
+  title,
+  onToggleComplete,
+  onChangeTitle,
+  onBlur,
+  onEnter,
+  onEscape,
+}: EditorTitleRowProps) {
+  return (
+    <div className="editor-title-row">
+      <button
+        type="button"
+        className={`check-ring ${completed ? 'checked' : ''}`}
+        onClick={onToggleComplete}
+        title={completed ? 'Mark incomplete' : 'Complete task'}
+        style={{ marginTop: 3 }}
+      >
+        {completed && <Check size={10} strokeWidth={3} />}
+      </button>
+
+      <input
+        className="editor-title-input"
+        aria-label="Task title"
+        value={title}
+        onChange={e => onChangeTitle(e.target.value)}
+        onBlur={onBlur}
+        onKeyDown={e => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            onEnter();
+          } else if (e.key === 'Escape') {
+            onEscape();
+          }
+        }}
+        placeholder="Task title..."
+      />
+    </div>
+  );
+}
 
 function useTaskEditorState(task: TaskItem, onUpdate: (patch: TaskPatch) => Promise<void>) {
-  const parsedInitial = useMemo(() => parseTaskNotes(task.notes), [task.id]);
   const [title, setTitle] = useState(task.title);
-  const [body, setBody] = useState(parsedInitial.body);
-  const [steps, setSteps] = useState<SubStep[]>(parsedInitial.steps);
+  const [notesDraft, setNotesDraft] = useState(() => parseTaskNotes(task.notes));
   const [savedLabel, setSavedLabel] = useState<'idle' | 'saving' | 'saved'>('idle');
   const saveTimerRef = useRef<number | null>(null);
 
@@ -124,37 +137,57 @@ function useTaskEditorState(task: TaskItem, onUpdate: (patch: TaskPatch) => Prom
     [],
   );
 
+  const setBody = (body: string) => setNotesDraft(prev => ({ ...prev, body }));
+  const setSteps = (steps: SubStep[]) => setNotesDraft(prev => ({ ...prev, steps }));
+
   const persistNotes = (nextBody: string, nextSteps: SubStep[], immediate = false) => {
     const serialized = serializeTaskNotes(nextBody, nextSteps);
+
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
+
     const doSave = () => {
-      void (async () => {
-        await onUpdate({ notes: serialized });
-        setSavedLabel('saved');
-      })();
+      onUpdate({ notes: serialized })
+        .then(() => setSavedLabel('saved'))
+        .catch(console.error);
     };
+
     setSavedLabel('saving');
-    if (immediate) doSave();
-    else saveTimerRef.current = window.setTimeout(doSave, 360);
+
+    if (immediate) {
+      doSave();
+    } else {
+      saveTimerRef.current = window.setTimeout(doSave, NOTES_DEBOUNCE_MS);
+    }
   };
 
   const commitTitle = () => {
     const trimmed = title.trim();
+
     if (trimmed && trimmed !== task.title) {
       setSavedLabel('saving');
-      void (async () => {
-        await onUpdate({ title: trimmed });
-        setSavedLabel('saved');
-      })();
+
+      onUpdate({ title: trimmed })
+        .then(() => setSavedLabel('saved'))
+        .catch(console.error);
     } else if (!trimmed) {
       setTitle(task.title);
     }
   };
 
-  return { title, setTitle, body, setBody, steps, setSteps, savedLabel, persistNotes, commitTitle };
+  return {
+    title,
+    setTitle,
+    body: notesDraft.body,
+    setBody,
+    steps: notesDraft.steps,
+    setSteps,
+    savedLabel,
+    persistNotes,
+    commitTitle,
+  };
 }
 
 interface TaskEditorCardProps {
@@ -170,7 +203,7 @@ interface TaskEditorCardProps {
   onClose: () => void;
 }
 
-export const TaskEditorCard: React.FC<TaskEditorCardProps> = ({
+export function TaskEditorCard({
   task,
   allTags,
   getTagColor,
@@ -181,7 +214,7 @@ export const TaskEditorCard: React.FC<TaskEditorCardProps> = ({
   onFocus,
   onPause,
   onClose,
-}) => {
+}: TaskEditorCardProps) {
   const editor = useTaskEditorState(task, onUpdate);
   const [newStepText, setNewStepText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -190,7 +223,9 @@ export const TaskEditorCard: React.FC<TaskEditorCardProps> = ({
 
   useEffect(() => {
     const el = textareaRef.current;
+
     if (!el) return;
+
     el.style.height = 'auto';
     el.style.height = `${String(Math.max(52, Math.min(220, el.scrollHeight)))}px`;
   }, [editor.body]);
@@ -200,7 +235,7 @@ export const TaskEditorCard: React.FC<TaskEditorCardProps> = ({
       <EditorTitleRow
         completed={task.completed}
         title={editor.title}
-        onToggleComplete={() => void onUpdate({ completed: !task.completed })}
+        onToggleComplete={() => onUpdate({ completed: !task.completed })}
         onChangeTitle={editor.setTitle}
         onBlur={editor.commitTitle}
         onEnter={() => {
@@ -230,7 +265,7 @@ export const TaskEditorCard: React.FC<TaskEditorCardProps> = ({
           allTags={allTags}
           getTagColor={getTagColor}
           onSelect={tag => {
-            void onUpdate({ tag });
+            onUpdate({ tag }).catch(console.error);
             setTagAnchor(null);
           }}
           onClose={() => setTagAnchor(null)}
@@ -240,6 +275,7 @@ export const TaskEditorCard: React.FC<TaskEditorCardProps> = ({
       <textarea
         ref={textareaRef}
         className="editor-notes-pad"
+        aria-label="Task notes"
         placeholder="Notes, links, or quick brain dump..."
         value={editor.body}
         onChange={e => {
@@ -256,7 +292,9 @@ export const TaskEditorCard: React.FC<TaskEditorCardProps> = ({
         onAddStep={e => {
           e.preventDefault();
           const trimmed = newStepText.trim();
+
           if (!trimmed) return;
+
           const next = [...editor.steps, { text: trimmed, done: false }];
           editor.setSteps(next);
           setNewStepText('');
@@ -288,4 +326,4 @@ export const TaskEditorCard: React.FC<TaskEditorCardProps> = ({
       />
     </div>
   );
-};
+}

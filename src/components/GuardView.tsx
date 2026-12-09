@@ -1,4 +1,3 @@
-import type React from 'react';
 import { useEffect, useState } from 'react';
 import type {
   AddGuardedAppPayload,
@@ -29,7 +28,7 @@ interface GuardViewProps {
   onStopLockdown: (emergencyOverride?: boolean) => Promise<void>;
 }
 
-export const GuardView: React.FC<GuardViewProps> = ({
+export function GuardView({
   state,
   onError,
   onGetRunningApps,
@@ -42,23 +41,26 @@ export const GuardView: React.FC<GuardViewProps> = ({
   onSyncHosts,
   onStartLockdown,
   onStopLockdown,
-}) => {
+}: GuardViewProps) {
   const [lockDuration, setLockDuration] = useState(state.lockdown.durationMinutes || 60);
   const [strictMode, setStrictMode] = useState(state.lockdown.strictMode);
-  const [nowMs, setNowMs] = useState(Date.now());
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [bulkBusy, setBulkBusy] = useState(false);
   const [overrideOpen, setOverrideOpen] = useState(false);
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 1000);
+
     return () => clearInterval(id);
   }, []);
 
   const strictActive = state.lockdown.active && state.lockdown.strictMode;
   const existingProcesses = new Set(state.guardedApps.map(a => a.processName.toLowerCase()));
+
   const existingDomains = new Set(
     state.guardedSites.flatMap(s => s.domains.map(d => d.toLowerCase())),
   );
+
   const enabledSitesCount = state.guardedSites.filter(s => s.enabled).length;
   const enabledAppsCount = state.guardedApps.filter(a => a.enabled).length;
   const totalRules = state.guardedSites.length + state.guardedApps.length;
@@ -66,13 +68,17 @@ export const GuardView: React.FC<GuardViewProps> = ({
 
   const handleBulkAll = async (enable: boolean) => {
     setBulkBusy(true);
+
     try {
-      for (const site of state.guardedSites) {
-        if (site.enabled !== enable) await onUpdateSite(site.id, { enabled: enable });
-      }
-      for (const appItem of state.guardedApps) {
-        if (appItem.enabled !== enable) await onUpdateApp(appItem.id, { enabled: enable });
-      }
+      const siteUpdates = state.guardedSites
+        .filter(site => site.enabled !== enable)
+        .map(site => onUpdateSite(site.id, { enabled: enable }));
+
+      const appUpdates = state.guardedApps
+        .filter(appItem => appItem.enabled !== enable)
+        .map(appItem => onUpdateApp(appItem.id, { enabled: enable }));
+
+      await Promise.all([...siteUpdates, ...appUpdates]);
     } finally {
       setBulkBusy(false);
     }
@@ -81,8 +87,10 @@ export const GuardView: React.FC<GuardViewProps> = ({
   const handleStartLockdown = async () => {
     if (totalEnabled === 0) {
       onError('Enable at least one rule below before starting Hard Lockdown.');
+
       return;
     }
+
     await onStartLockdown(lockDuration, strictMode);
   };
 
@@ -120,7 +128,7 @@ export const GuardView: React.FC<GuardViewProps> = ({
               type="button"
               className="guard-bulk-btn"
               disabled={bulkBusy}
-              onClick={() => void handleBulkAll(totalEnabled < totalRules)}
+              onClick={() => handleBulkAll(totalEnabled < totalRules)}
             >
               {totalEnabled < totalRules ? 'Enable all' : 'Pause all'}
             </button>
@@ -174,4 +182,4 @@ export const GuardView: React.FC<GuardViewProps> = ({
       )}
     </>
   );
-};
+}

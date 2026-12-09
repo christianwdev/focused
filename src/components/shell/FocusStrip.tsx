@@ -1,4 +1,3 @@
-import type React from 'react';
 import { useEffect, useRef } from 'react';
 import { Check, ChevronDown, Pause, Play } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
@@ -20,7 +19,7 @@ interface FocusStripProps {
   onToggleTimer: () => Promise<void>;
 }
 
-export const FocusStrip: React.FC<FocusStripProps> = ({
+export function FocusStrip({
   openTasks,
   activeTask,
   running,
@@ -33,21 +32,25 @@ export const FocusStrip: React.FC<FocusStripProps> = ({
   onCloseMenu,
   onSelectTask,
   onToggleTimer,
-}) => {
+}: FocusStripProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
+
     const onDown = (e: MouseEvent) => {
       if (menuRef.current && e.target instanceof Node && !menuRef.current.contains(e.target)) {
         onCloseMenu();
       }
     };
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCloseMenu();
     };
+
     window.addEventListener('mousedown', onDown, true);
     window.addEventListener('keydown', onKey, true);
+
     return () => {
       window.removeEventListener('mousedown', onDown, true);
       window.removeEventListener('keydown', onKey, true);
@@ -91,7 +94,7 @@ export const FocusStrip: React.FC<FocusStripProps> = ({
           <button
             type="button"
             className={`strip-play ${running ? 'running' : ''}`}
-            onClick={() => void onToggleTimer()}
+            onClick={onToggleTimer}
             title={running ? 'Pause timer' : 'Start working'}
           >
             {running ? <Pause size={12} /> : <Play size={12} style={{ marginLeft: 1 }} />}
@@ -120,7 +123,8 @@ export const FocusStrip: React.FC<FocusStripProps> = ({
                 className={`picker-option ${isCurrent ? 'selected' : ''}`}
                 onClick={() => {
                   onCloseMenu();
-                  void onSelectTask(task.id);
+
+                  return onSelectTask(task.id);
                 }}
               >
                 <span className="p-dot" style={{ background: dotColor }} />
@@ -143,4 +147,4 @@ export const FocusStrip: React.FC<FocusStripProps> = ({
       )}
     </div>
   );
-};
+}

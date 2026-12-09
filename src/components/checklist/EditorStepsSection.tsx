@@ -1,6 +1,6 @@
 import type React from 'react';
 import { Check, Plus, X } from 'lucide-react';
-import type { SubStep } from '../../utils/taskNotes';
+import { getSubstepKeys, type SubStep } from '../../utils/taskNotes';
 
 interface EditorStepsSectionProps {
   steps: SubStep[];
@@ -11,15 +11,16 @@ interface EditorStepsSectionProps {
   onRemoveStep: (index: number) => void;
 }
 
-export const EditorStepsSection: React.FC<EditorStepsSectionProps> = ({
+export function EditorStepsSection({
   steps,
   newStepText,
   onNewStepChange,
   onAddStep,
   onToggleStep,
   onRemoveStep,
-}) => {
+}: EditorStepsSectionProps) {
   const doneSteps = steps.filter(s => s.done).length;
+  const stepKeys = getSubstepKeys(steps);
 
   return (
     <div className="editor-steps-section">
@@ -33,20 +34,18 @@ export const EditorStepsSection: React.FC<EditorStepsSectionProps> = ({
       )}
 
       {steps.map((step, idx) => (
-        <div
-          key={`${String(idx)}-${step.text}`}
-          className={`substep-row ${step.done ? 'done' : ''}`}
-        >
+        <div key={stepKeys[idx]} className={`substep-row ${step.done ? 'done' : ''}`}>
           <button
             type="button"
+            aria-label={step.done ? `Mark "${step.text}" incomplete` : `Complete "${step.text}"`}
             className={`substep-check ${step.done ? 'checked' : ''}`}
             onClick={() => onToggleStep(idx)}
           >
             {step.done && <Check size={8} strokeWidth={3.2} />}
           </button>
-          <span className="substep-text" onClick={() => onToggleStep(idx)}>
+          <button type="button" className="substep-text" onClick={() => onToggleStep(idx)}>
             {step.text}
-          </span>
+          </button>
           <button
             type="button"
             className="substep-del"
@@ -62,6 +61,7 @@ export const EditorStepsSection: React.FC<EditorStepsSectionProps> = ({
         <Plus size={12} color="#555b68" />
         <input
           className="substep-add-input"
+          aria-label="Add a sub-step"
           placeholder="Add a sub-step..."
           value={newStepText}
           onChange={e => onNewStepChange(e.target.value)}
@@ -69,4 +69,4 @@ export const EditorStepsSection: React.FC<EditorStepsSectionProps> = ({
       </form>
     </div>
   );
-};
+}

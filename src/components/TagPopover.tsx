@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Tag } from 'lucide-react';
 
 interface TagPopoverProps {
@@ -10,51 +10,58 @@ interface TagPopoverProps {
   onClose: () => void;
 }
 
-export const TagPopover: React.FC<TagPopoverProps> = ({
+export function TagPopover({
   anchorRect,
   currentTag,
   allTags,
   getTagColor,
   onSelect,
   onClose,
-}) => {
+}: TagPopoverProps) {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const popRef = useRef<HTMLDivElement | null>(null);
-
-  const options = useMemo(() => {
-    const q = query.trim().toLowerCase().replace(/^#/, '');
-    const matches = allTags.filter(t => t.toLowerCase().includes(q));
-    const exact = matches.some(t => t.toLowerCase() === q);
-    const items: Array<{ label: string; isNew: boolean }> = matches.map(t => ({
-      label: t,
-      isNew: false,
-    }));
-    if (q.length > 0 && !exact) {
-      items.push({ label: q, isNew: true });
-    }
-    return items.slice(0, 7);
-  }, [query, allTags]);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    setActiveIndex(0);
-  }, [query]);
+    inputRef.current?.focus();
+  }, []);
 
-  // Dismiss on outside mousedown or Escape or scroll
+  const normalizedQuery = query.trim().toLowerCase().replace(/^#/, '');
+  const matches = allTags.filter(t => t.toLowerCase().includes(normalizedQuery));
+  const exact = matches.some(t => t.toLowerCase() === normalizedQuery);
+
+  const options: Array<{ label: string; isNew: boolean }> = matches.map(t => ({
+    label: t,
+    isNew: false,
+  }));
+
+  if (normalizedQuery.length > 0 && !exact) {
+    options.push({ label: normalizedQuery, isNew: true });
+  }
+
+  const visibleOptions = options.slice(0, 7);
+
+  const safeIndex =
+    visibleOptions.length > 0 ? Math.min(activeIndex, visibleOptions.length - 1) : 0;
+
   useEffect(() => {
     const onMouseDown = (e: MouseEvent) => {
       if (popRef.current && e.target instanceof Node && !popRef.current.contains(e.target)) {
         onClose();
       }
     };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
         onClose();
       }
     };
+
     window.addEventListener('mousedown', onMouseDown, true);
     window.addEventListener('keydown', onKeyDown, true);
+
     return () => {
       window.removeEventListener('mousedown', onMouseDown, true);
       window.removeEventListener('keydown', onKeyDown, true);
@@ -62,11 +69,11 @@ export const TagPopover: React.FC<TagPopoverProps> = ({
   }, [onClose]);
 
   const width = 216;
-  const estHeight = Math.min(240, 48 + Math.max(1, options.length) * 30);
+  const estHeight = Math.min(240, 48 + Math.max(1, visibleOptions.length) * 30);
   const spaceBelow = window.innerHeight - anchorRect.bottom;
   const openUp = spaceBelow < estHeight + 12 && anchorRect.top > estHeight;
-
   const left = Math.max(10, Math.min(anchorRect.left, window.innerWidth - width - 10));
+
   const top = openUp
     ? Math.max(10, anchorRect.top - estHeight - 5)
     : Math.min(window.innerHeight - estHeight - 10, anchorRect.bottom + 5);
@@ -81,21 +88,26 @@ export const TagPopover: React.FC<TagPopoverProps> = ({
       <div className="picker-input-row">
         <Tag size={11} color="#555b68" />
         <input
-          autoFocus
+          ref={inputRef}
           className="picker-input"
+          aria-label="Search or create project tag"
           placeholder="Search or create tag..."
           value={query}
-          onChange={e => setQuery(e.target.value)}
+          onChange={e => {
+            setQuery(e.target.value);
+            setActiveIndex(0);
+          }}
           onKeyDown={e => {
-            if (e.key === 'ArrowDown' && options.length > 0) {
+            if (e.key === 'ArrowDown' && visibleOptions.length > 0) {
               e.preventDefault();
-              setActiveIndex(i => (i + 1) % options.length);
-            } else if (e.key === 'ArrowUp' && options.length > 0) {
+              setActiveIndex(i => (i + 1) % visibleOptions.length);
+            } else if (e.key === 'ArrowUp' && visibleOptions.length > 0) {
               e.preventDefault();
-              setActiveIndex(i => (i - 1 + options.length) % options.length);
+              setActiveIndex(i => (i - 1 + visibleOptions.length) % visibleOptions.length);
             } else if (e.key === 'Enter') {
               e.preventDefault();
-              const picked = options[activeIndex];
+              const picked = visibleOptions[safeIndex];
+
               if (picked) onSelect(picked.label);
             }
           }}
@@ -108,16 +120,16 @@ export const TagPopover: React.FC<TagPopoverProps> = ({
       </div>
 
       <div className="picker-list">
-        {options.length === 0 ? (
+        {visibleOptions.length === 0 ? (
           <div className="muted" style={{ padding: '6px 8px', fontSize: 11 }}>
             Type a project name to create...
           </div>
         ) : (
-          options.map((opt, idx) => (
+          visibleOptions.map((opt, idx) => (
             <button
-              key={`${opt.label}-${opt.isNew}`}
+              key={`${opt.label}-${String(opt.isNew)}`}
               type="button"
-              className={`picker-option ${idx === activeIndex ? 'selected' : ''}`}
+              className={`picker-option ${idx === safeIndex ? 'selected' : ''}`}
               onClick={() => onSelect(opt.label)}
             >
               <span className="p-dot" style={{ background: getTagColor(opt.label) }} />
@@ -129,4 +141,4 @@ export const TagPopover: React.FC<TagPopoverProps> = ({
       </div>
     </div>
   );
-};
+}

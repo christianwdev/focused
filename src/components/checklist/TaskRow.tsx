@@ -12,36 +12,37 @@ import {
 import type { TaskItem, TaskPatch } from '../../../shared/types';
 import { formatDurationCompact } from '../../utils/format';
 import { getTagColor } from '../../utils/tags';
-import { parseTaskNotes, type SubStep } from '../../utils/taskNotes';
+import { getSubstepKeys, parseTaskNotes, type SubStep } from '../../utils/taskNotes';
 import { CompletionCheck } from '../CompletionCheck';
 import { TaskRowActions } from './TaskRowActions';
 
-const TaskSubstepsTree: React.FC<{
+function TaskSubstepsTree({
+  steps,
+  onToggleStep,
+}: {
   steps: SubStep[];
   onToggleStep: (idx: number) => Promise<void>;
-}> = ({ steps, onToggleStep }) => (
-  <div className="inline-substeps-tree">
-    {steps.map((step, idx) => (
-      <div
-        key={`${String(idx)}-${step.text}`}
-        className={`inline-substep-item ${step.done ? 'done' : ''}`}
-        onClick={() => void onToggleStep(idx)}
-      >
+}) {
+  const stepKeys = getSubstepKeys(steps);
+
+  return (
+    <div className="inline-substeps-tree">
+      {steps.map((step, idx) => (
         <button
+          key={stepKeys[idx]}
           type="button"
-          className={`substep-check ${step.done ? 'checked' : ''}`}
-          onClick={e => {
-            e.stopPropagation();
-            void onToggleStep(idx);
-          }}
+          className={`inline-substep-item ${step.done ? 'done' : ''}`}
+          onClick={() => onToggleStep(idx)}
         >
-          {step.done && <Check size={8} strokeWidth={3.2} />}
+          <span className={`substep-check ${step.done ? 'checked' : ''}`}>
+            {step.done && <Check size={8} strokeWidth={3.2} />}
+          </span>
+          <span className="inline-substep-text">{step.text}</span>
         </button>
-        <span className="inline-substep-text">{step.text}</span>
-      </div>
-    ))}
-  </div>
-);
+      ))}
+    </div>
+  );
+}
 
 interface TaskMetaRowProps {
   task: TaskItem;
@@ -52,77 +53,79 @@ interface TaskMetaRowProps {
   onToggleSubstepsCollapsed: () => void;
 }
 
-const TaskMetaRow: React.FC<TaskMetaRowProps> = ({
+function TaskMetaRow({
   task,
   doneStepsCount,
   totalStepsCount,
   substepsCollapsed,
   onOpenTagPicker,
   onToggleSubstepsCollapsed,
-}) => (
-  <div className="task-meta">
-    {task.pinned && !task.completed && (
-      <span className="star-mark" title="Top priority">
-        <Star size={10} fill="currentColor" />
-      </span>
-    )}
-
-    {task.daily && (
-      <span className="daily-pill" title="Repeats daily at midnight">
-        <Repeat size={9} />
-        daily
-      </span>
-    )}
-
-    {task.tag && (
-      <button
-        type="button"
-        className="project-tag-btn"
-        onClick={onOpenTagPicker}
-        title="Change or remove project tag"
-      >
-        <span className="p-dot" style={{ background: getTagColor(task.tag) }} />
-        {task.tag}
-      </button>
-    )}
-
-    {!task.tag && !task.completed && (
-      <button
-        type="button"
-        className="add-tag-ghost"
-        onClick={onOpenTagPicker}
-        title="Assign project tag"
-      >
-        + tag
-      </button>
-    )}
-
-    {totalStepsCount > 0 && (
-      <button
-        type="button"
-        className={`steps-progress-pill ${doneStepsCount === totalStepsCount ? 'all-done' : ''}`}
-        onClick={e => {
-          e.stopPropagation();
-          onToggleSubstepsCollapsed();
-        }}
-        title={substepsCollapsed ? 'Show sub-steps' : 'Hide sub-steps'}
-      >
-        <ListChecks size={10} />
-        <span className="tabular">
-          {doneStepsCount}/{totalStepsCount}
+}: TaskMetaRowProps) {
+  return (
+    <div className="task-meta">
+      {task.pinned && !task.completed && (
+        <span className="star-mark" title="Top priority">
+          <Star size={10} fill="currentColor" />
         </span>
-        {substepsCollapsed ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
-      </button>
-    )}
+      )}
 
-    {task.totalSeconds > 0 && (
-      <span className="task-duration tabular">
-        <Clock size={10} />
-        {formatDurationCompact(task.totalSeconds)}
-      </span>
-    )}
-  </div>
-);
+      {task.daily && (
+        <span className="daily-pill" title="Repeats daily at midnight">
+          <Repeat size={9} />
+          daily
+        </span>
+      )}
+
+      {task.tag && (
+        <button
+          type="button"
+          className="project-tag-btn"
+          onClick={onOpenTagPicker}
+          title="Change or remove project tag"
+        >
+          <span className="p-dot" style={{ background: getTagColor(task.tag) }} />
+          {task.tag}
+        </button>
+      )}
+
+      {!task.tag && !task.completed && (
+        <button
+          type="button"
+          className="add-tag-ghost"
+          onClick={onOpenTagPicker}
+          title="Assign project tag"
+        >
+          + tag
+        </button>
+      )}
+
+      {totalStepsCount > 0 && (
+        <button
+          type="button"
+          className={`steps-progress-pill ${doneStepsCount === totalStepsCount ? 'all-done' : ''}`}
+          onClick={e => {
+            e.stopPropagation();
+            onToggleSubstepsCollapsed();
+          }}
+          title={substepsCollapsed ? 'Show sub-steps' : 'Hide sub-steps'}
+        >
+          <ListChecks size={10} />
+          <span className="tabular">
+            {doneStepsCount}/{totalStepsCount}
+          </span>
+          {substepsCollapsed ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
+        </button>
+      )}
+
+      {task.totalSeconds > 0 && (
+        <span className="task-duration tabular">
+          <Clock size={10} />
+          {formatDurationCompact(task.totalSeconds)}
+        </span>
+      )}
+    </div>
+  );
+}
 
 interface TaskRowProps {
   task: TaskItem;
@@ -148,7 +151,7 @@ interface TaskRowProps {
   onDeleteCompleted: () => Promise<void>;
 }
 
-export const TaskRow: React.FC<TaskRowProps> = ({
+export function TaskRow({
   task,
   isCompleting,
   isActiveTask,
@@ -170,7 +173,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({
   onArmDelete,
   onConfirmDelete,
   onDeleteCompleted,
-}) => {
+}: TaskRowProps) {
   const parsedNotes = parseTaskNotes(task.notes);
   const firstNoteLine = parsedNotes.body.split(/\r?\n/).find(l => l.trim()) ?? '';
   const doneStepsCount = parsedNotes.steps.filter(s => s.done).length;
@@ -203,18 +206,19 @@ export const TaskRow: React.FC<TaskRowProps> = ({
         />
 
         <div className="task-text-col">
-          <div
+          <button
+            type="button"
             className="task-name"
             onClick={onEditClick}
             title="Click to edit notes, sub-steps & details"
           >
             <span className="task-name-wrap">{task.title}</span>
-          </div>
+          </button>
 
           {firstNoteLine && !task.completed && (
-            <div className="task-note-preview" onClick={onEditClick}>
+            <button type="button" className="task-note-preview" onClick={onEditClick}>
               {firstNoteLine}
-            </div>
+            </button>
           )}
 
           <TaskMetaRow
@@ -247,4 +251,4 @@ export const TaskRow: React.FC<TaskRowProps> = ({
       )}
     </div>
   );
-};
+}

@@ -1,4 +1,3 @@
-import type React from 'react';
 import { CheckSquare, Clock, Shield } from 'lucide-react';
 
 export type NavTab = 'tasks' | 'focus' | 'guard';
@@ -14,24 +13,28 @@ interface NavBarProps {
 
 function getGliderAccent(tab: NavTab): string {
   if (tab === 'focus') return 'mint';
+
   if (tab === 'guard') return 'crimson';
+
   return '';
 }
 
 function getGliderOffset(tab: NavTab): number {
   if (tab === 'focus') return 100;
+
   if (tab === 'guard') return 200;
+
   return 0;
 }
 
-export const NavBar: React.FC<NavBarProps> = ({
+export function NavBar({
   tab,
   remainingTasksCount,
   running,
   locked,
   activeGuardsCount,
   onSelectTab,
-}) => {
+}: NavBarProps) {
   return (
     <div className="nav-bar">
       <button
@@ -74,4 +77,4 @@ export const NavBar: React.FC<NavBarProps> = ({
       </div>
     </div>
   );
-};
+}

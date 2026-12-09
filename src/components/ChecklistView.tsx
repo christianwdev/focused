@@ -1,9 +1,11 @@
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { AppState, TaskItem, TaskPatch } from '../../shared/types';
+import { useChecklistTimers } from '../hooks/useChecklistTimers';
 import { usePointerDrag } from '../hooks/usePointerDrag';
 import { getTagColor } from '../utils/tags';
+import { compareOpenTasks } from '../utils/tasks';
 import { FloatingDragOverlay } from './checklist/FloatingDragOverlay';
 import { QuickAddTaskBar } from './checklist/QuickAddTaskBar';
 import { TaskItemSlot } from './checklist/TaskItemSlot';
@@ -11,28 +13,27 @@ import { TagPopover } from './TagPopover';
 
 function partitionTasks(tasks: TaskItem[], selectedTag: string) {
   const tagSet = new Set<string>();
+
   for (const t of tasks) if (t.tag) tagSet.add(t.tag);
   const allTags = Array.from(tagSet).toSorted((a, b) => a.localeCompare(b));
   const filtered = tasks.filter(t => selectedTag === 'all' || t.tag === selectedTag);
+
   return {
     allTags,
-    activeTasks: filtered.filter(t => !t.completed).toSorted(compareActiveTasks),
+    activeTasks: filtered.filter(t => !t.completed).toSorted(compareOpenTasks),
     doneTasks: filtered
       .filter(t => t.completed)
       .toSorted((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? '')),
   };
 }
 
-function compareActiveTasks(a: TaskItem, b: TaskItem): number {
-  if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-  return a.order - b.order;
-}
-
-const TagFilterStrip: React.FC<{
+interface TagFilterStripProps {
   tags: string[];
   selectedTag: string;
   onSelect: (tag: string) => void;
-}> = ({ tags, selectedTag, onSelect }) => {
+}
+
+function TagFilterStrip({ tags, selectedTag, onSelect }: TagFilterStripProps) {
   if (tags.length === 0) return null;
 
   return (
@@ -44,6 +45,7 @@ const TagFilterStrip: React.FC<{
       >
         All
       </button>
+
       {tags.map(tag => (
         <button
           key={tag}
@@ -57,82 +59,25 @@ const TagFilterStrip: React.FC<{
       ))}
     </div>
   );
-};
-
-function useChecklistTimers(
-  onUpdateTask: (id: string, patch: TaskPatch) => Promise<void>,
-  onDeleteTask: (id: string) => Promise<void>,
-  onCloseEditIfMatches: (id: string) => void,
-) {
-  const [completingIds, setCompletingIds] = useState<Record<string, boolean>>({});
-  const [completedPulseKey, setCompletedPulseKey] = useState(0);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const deleteTimerRef = useRef<number | null>(null);
-  const timersRef = useRef<Record<string, number>>({});
-
-  useEffect(
-    () => () => {
-      Object.values(timersRef.current).forEach(t => window.clearTimeout(t));
-      if (deleteTimerRef.current) window.clearTimeout(deleteTimerRef.current);
-    },
-    [],
-  );
-
-  const toggleComplete = (task: TaskItem) => {
-    if (task.completed) {
-      void onUpdateTask(task.id, { completed: false });
-      return;
-    }
-    if (completingIds[task.id]) return;
-    onCloseEditIfMatches(task.id);
-    setCompletingIds(prev => ({ ...prev, [task.id]: true }));
-    timersRef.current[task.id] = window.setTimeout(() => {
-      delete timersRef.current[task.id];
-      void onUpdateTask(task.id, { completed: true }).finally(() => {
-        setCompletingIds(prev => {
-          const next = { ...prev };
-          delete next[task.id];
-          return next;
-        });
-        setCompletedPulseKey(k => k + 1);
-      });
-    }, 520);
-  };
-
-  const armDelete = (taskId: string) => {
-    if (deleteTimerRef.current) window.clearTimeout(deleteTimerRef.current);
-    setConfirmDeleteId(taskId);
-    deleteTimerRef.current = window.setTimeout(() => {
-      deleteTimerRef.current = null;
-      setConfirmDeleteId(cur => (cur === taskId ? null : cur));
-    }, 3200);
-  };
-
-  const confirmDelete = async (taskId: string) => {
-    if (deleteTimerRef.current) window.clearTimeout(deleteTimerRef.current);
-    setConfirmDeleteId(null);
-    await onDeleteTask(taskId);
-  };
-
-  return {
-    completingIds,
-    completedPulseKey,
-    confirmDeleteId,
-    setConfirmDeleteId,
-    toggleComplete,
-    armDelete,
-    confirmDelete,
-  };
 }
 
-const CompletedTasksAccordion: React.FC<{
+interface CompletedTasksAccordionProps {
   count: number;
   open: boolean;
   pulseKey: number;
   onToggle: () => void;
   children: React.ReactNode;
-}> = ({ count, open, pulseKey, onToggle, children }) => {
+}
+
+function CompletedTasksAccordion({
+  count,
+  open,
+  pulseKey,
+  onToggle,
+  children,
+}: CompletedTasksAccordionProps) {
   if (count === 0) return null;
+
   return (
     <div>
       <button
@@ -144,6 +89,7 @@ const CompletedTasksAccordion: React.FC<{
         {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         Completed ({count})
       </button>
+
       {open && (
         <div className="surface-group" style={{ marginTop: 6 }}>
           {children}
@@ -151,7 +97,7 @@ const CompletedTasksAccordion: React.FC<{
       )}
     </div>
   );
-};
+}
 
 interface ChecklistViewProps {
   state: AppState;
@@ -164,7 +110,7 @@ interface ChecklistViewProps {
   onPauseTimer: () => Promise<void>;
 }
 
-export const ChecklistView: React.FC<ChecklistViewProps> = ({
+export function ChecklistView({
   state,
   onAddTask,
   onUpdateTask,
@@ -173,7 +119,7 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
   onReorderList,
   onFocusTask,
   onPauseTimer,
-}) => {
+}: ChecklistViewProps) {
   const [selectedTag, setSelectedTag] = useState('all');
   const [showCompleted, setShowCompleted] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -181,14 +127,13 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
   const [tagDropdown, setTagDropdown] = useState<{ taskId: string; rect: DOMRect } | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const timers = useChecklistTimers(onUpdateTask, onDeleteTask, id => {
-    setEditingTaskId(cur => (cur === id ? null : cur));
+  const timers = useChecklistTimers({
+    onUpdateTask,
+    onDeleteTask,
+    onCloseEditIfMatches: id => setEditingTaskId(cur => (cur === id ? null : cur)),
   });
 
-  const { allTags, activeTasks, doneTasks } = useMemo(
-    () => partitionTasks(state.tasks, selectedTag),
-    [state.tasks, selectedTag],
-  );
+  const { allTags, activeTasks, doneTasks } = partitionTasks(state.tasks, selectedTag);
 
   const drag = usePointerDrag({
     activeTasks,
@@ -197,6 +142,9 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
     onUpdateTask,
     onReorderList,
   });
+
+  const { cancelDrag } = drag;
+  const { setConfirmDeleteId } = timers;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -207,13 +155,15 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
       } else if (e.key === 'Escape') {
         setEditingTaskId(null);
         setTagDropdown(null);
-        timers.setConfirmDeleteId(null);
-        drag.cancelDrag();
+        setConfirmDeleteId(null);
+        cancelDrag();
       }
     };
+
     window.addEventListener('keydown', onKey);
+
     return () => window.removeEventListener('keydown', onKey);
-  }, [drag.cancelDrag, timers.setConfirmDeleteId]);
+  }, [cancelDrag, setConfirmDeleteId]);
 
   const renderSlot = (task: TaskItem, index: number) => (
     <TaskItemSlot
@@ -240,6 +190,7 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
       onCloseEdit={() => setEditingTaskId(null)}
       onOpenTagPicker={e => {
         e.stopPropagation();
+
         setTagDropdown(cur =>
           cur?.taskId === task.id
             ? null
@@ -271,7 +222,9 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
         selectedTag={selectedTag}
         onAddTask={onAddTask}
       />
+
       <TagFilterStrip tags={allTags} selectedTag={selectedTag} onSelect={setSelectedTag} />
+
       <div className={`surface-group ${drag.drag?.active ? 'is-dragging-list' : ''}`}>
         {drag.displayedActiveTasks.length === 0 ? (
           <div className="empty-state">All clear. Type above to add what's next.</div>
@@ -298,7 +251,7 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
           allTags={allTags}
           getTagColor={getTagColor}
           onSelect={tag => {
-            void onUpdateTask(tagTarget.id, { tag });
+            onUpdateTask(tagTarget.id, { tag }).catch(console.error);
             setTagDropdown(null);
           }}
           onClose={() => setTagDropdown(null)}
@@ -306,4 +259,4 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
       )}
     </>
   );
-};
+}
