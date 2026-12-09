@@ -14,6 +14,7 @@ export interface FocusedContextValue {
   syncStatus: SyncStatus;
   syncError: string | null;
   miniPlacement: MiniPlacement;
+  miniDrawerOpen: boolean;
   onAuth: (
     mode: 'login' | 'register',
     serverUrl: string,

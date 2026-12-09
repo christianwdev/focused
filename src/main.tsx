@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
+import { MiniDrawerPopup } from './MiniDrawerPopup';
 import './styles/index.css';
 
 class ErrorBoundary extends React.Component<
@@ -37,12 +38,12 @@ class ErrorBoundary extends React.Component<
 
 const rootEl = document.getElementById('root');
 
+const isMiniDrawerPopup = new URLSearchParams(window.location.search).get('view') === 'mini-drawer';
+
 if (rootEl) {
   ReactDOM.createRoot(rootEl).render(
     <React.StrictMode>
-      <ErrorBoundary>
-        <App />
-      </ErrorBoundary>
+      <ErrorBoundary>{isMiniDrawerPopup ? <MiniDrawerPopup /> : <App />}</ErrorBoundary>
     </React.StrictMode>,
   );
 }

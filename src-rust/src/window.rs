@@ -3,7 +3,7 @@ use crate::tray;
 use crate::win32;
 use crate::UserEvent;
 use focused::domain::geometry::{
-    compute_mini_drawer_bounds, preferred_mini_drawer_direction, MiniDrawerDirection,
+    compute_mini_popup_bounds, preferred_mini_drawer_direction, MiniDrawerDirection,
 };
 use focused::domain::models::ViewMode;
 use std::time::Duration as StdDuration;
@@ -19,13 +19,15 @@ const FULL_DEFAULT_W: f64 = 420.0;
 const FULL_DEFAULT_H: f64 = 680.0;
 const MINI_W: f64 = 344.0;
 const MINI_H_COLLAPSED: f64 = 64.0;
-const MINI_H_EXPANDED: f64 = 220.0;
+const MINI_POPUP_H: f64 = 168.0;
+const MINI_POPUP_OVERLAP: f64 = 4.0;
 const WORK_AREA_PAD_PX: i32 = 8;
+const DRAWER_HIDE_DELAY_MS: u64 = 175;
 
 pub struct WindowGeometry {
     full_saved_size: PhysicalSize<u32>,
     mini_expanded: bool,
-    mini_opened_up: bool,
+    drawer_hide_gen: u64,
     last_mini_direction: MiniDrawerDirection,
 }
 
@@ -34,35 +36,53 @@ impl WindowGeometry {
         Self {
             full_saved_size: PhysicalSize::new(0, 0),
             mini_expanded: false,
-            mini_opened_up: false,
+            drawer_hide_gen: 0,
             last_mini_direction: MiniDrawerDirection::Down,
         }
     }
 
-    pub fn apply_mode(&mut self, window: &Window, hwnd: HWND, next_mode: ViewMode) {
+    pub fn is_mini_expanded(&self) -> bool {
+        self.mini_expanded
+    }
+
+    pub fn hide_mini_drawer_now(&mut self, drawer_hwnd: HWND) {
+        self.mini_expanded = false;
+        self.drawer_hide_gen = self.drawer_hide_gen.wrapping_add(1);
+        win32::hide_window_async(drawer_hwnd);
+    }
+
+    pub fn finish_delayed_hide(&self, gen: u64, drawer_hwnd: HWND) {
+        if gen == self.drawer_hide_gen && !self.mini_expanded {
+            win32::hide_window_async(drawer_hwnd);
+        }
+    }
+
+    pub fn apply_mode(
+        &mut self,
+        window: &Window,
+        hwnd: HWND,
+        drawer_hwnd: HWND,
+        next_mode: ViewMode,
+    ) {
         let next_is_full = next_mode == ViewMode::Full;
         if !next_is_full {
             self.full_saved_size = window.inner_size();
         }
 
+        self.hide_mini_drawer_now(drawer_hwnd);
+
         let scale = window.scale_factor();
         let (target_w, target_h) = if !next_is_full {
-            self.mini_expanded = false;
-            self.mini_opened_up = false;
             (
                 (MINI_W * scale).round() as i32,
                 (MINI_H_COLLAPSED * scale).round() as i32,
             )
         } else if self.full_saved_size.width >= 340 && self.full_saved_size.height >= 420 {
-            self.mini_expanded = false;
-            self.mini_opened_up = false;
             (
                 self.full_saved_size.width as i32,
                 self.full_saved_size.height as i32,
             )
         } else {
-            self.mini_expanded = false;
-            self.mini_opened_up = false;
             (
                 (FULL_DEFAULT_W * scale).round() as i32,
                 (FULL_DEFAULT_H * scale).round() as i32,
@@ -80,17 +100,11 @@ impl WindowGeometry {
 
     /// Computes the current preferred mini-drawer direction (`Down` or `Up`) based on monitor space.
     pub fn current_mini_direction(&mut self, window: &Window, hwnd: HWND) -> MiniDrawerDirection {
-        if self.mini_expanded {
-            return if self.mini_opened_up {
-                MiniDrawerDirection::Up
-            } else {
-                MiniDrawerDirection::Down
-            };
-        }
-
         let scale = window.scale_factor();
         let collapsed_h = (MINI_H_COLLAPSED * scale).round() as i32;
-        let expanded_h = (MINI_H_EXPANDED * scale).round() as i32;
+        let popup_h = (MINI_POPUP_H * scale).round() as i32;
+        let overlap = (MINI_POPUP_OVERLAP * scale).round() as i32;
+        let expanded_h = collapsed_h + (popup_h - overlap).max(0);
         let dir = win32::get_window_and_work_area(hwnd)
             .map(|(rect, work)| {
                 preferred_mini_drawer_direction(
@@ -107,24 +121,15 @@ impl WindowGeometry {
         dir
     }
 
-    /// Returns `Some(new_dir)` only when moving the collapsed pill crosses the flip threshold.
+    /// Returns `Some(new_dir)` only when moving the pill crosses the upward/downward flip threshold.
     pub fn sync_moved_mini_direction(
         &mut self,
         window: &Window,
         hwnd: HWND,
         view_mode: ViewMode,
     ) -> Option<MiniDrawerDirection> {
-        if !view_mode.is_compact() || self.mini_expanded {
+        if !view_mode.is_compact() {
             return None;
-        }
-        // Ignore queued `Moved` events while an async collapse from expanded (220px -> 64px)
-        // is still in flight; otherwise the old expanded top edge can briefly flip direction to Down.
-        let scale = window.scale_factor();
-        let collapsed_h = (MINI_H_COLLAPSED * scale).round() as i32;
-        if let Some((_, _, _, cur_h)) = win32::get_window_rect_px(hwnd) {
-            if cur_h > collapsed_h + 4 {
-                return None;
-            }
         }
         let prev = self.last_mini_direction;
         let next = self.current_mini_direction(window, hwnd);
@@ -135,60 +140,57 @@ impl WindowGeometry {
         }
     }
 
+    /// Shows or hides the dedicated floating drawer popup window without ever moving or resizing
+    /// the main compact pill window.
+    #[allow(clippy::too_many_arguments)]
     pub fn apply_mini_expanded(
         &mut self,
         window: &Window,
         hwnd: HWND,
+        drawer_hwnd: HWND,
         view_mode: ViewMode,
+        always_on_top: bool,
         next_expanded: bool,
+        proxy: &EventLoopProxy<UserEvent>,
     ) -> MiniDrawerDirection {
         if !view_mode.is_compact() {
-            self.mini_expanded = next_expanded;
-            self.mini_opened_up = false;
+            self.hide_mini_drawer_now(drawer_hwnd);
             return MiniDrawerDirection::Down;
         }
 
-        if next_expanded == self.mini_expanded {
-            return self.current_mini_direction(window, hwnd);
+        if next_expanded {
+            let scale = window.scale_factor();
+            let pw = (MINI_W * scale).round() as i32;
+            let ph = (MINI_POPUP_H * scale).round() as i32;
+            let overlap = (MINI_POPUP_OVERLAP * scale).round() as i32;
+
+            let ((px, py), dir) =
+                if let Some((pill_rect, work)) = win32::get_window_and_work_area(hwnd) {
+                    compute_mini_popup_bounds(pill_rect, work, pw, ph, overlap, WORK_AREA_PAD_PX)
+                } else {
+                    ((120, 120), MiniDrawerDirection::Down)
+                };
+
+            self.mini_expanded = true;
+            self.drawer_hide_gen = self.drawer_hide_gen.wrapping_add(1);
+            self.last_mini_direction = dir;
+
+            win32::show_popup_at(drawer_hwnd, px, py, pw, ph, always_on_top);
+            return dir;
         }
 
-        let scale = window.scale_factor();
-        let pw = (MINI_W * scale).round() as i32;
-        let collapsed_h = (MINI_H_COLLAPSED * scale).round() as i32;
-        let expanded_h = (MINI_H_EXPANDED * scale).round() as i32;
-        let ph = if next_expanded {
-            expanded_h
-        } else {
-            collapsed_h
-        };
-
-        let (target_pos, direction) =
-            if let Some((rect, work)) = win32::get_window_and_work_area(hwnd) {
-                compute_mini_drawer_bounds(
-                    rect,
-                    work,
-                    pw,
-                    collapsed_h,
-                    expanded_h,
-                    next_expanded,
-                    self.mini_opened_up,
-                    WORK_AREA_PAD_PX,
-                )
-            } else {
-                let fallback_pos = if next_expanded {
-                    win32::compute_top_left_safe_pos(hwnd, pw, ph)
-                } else {
-                    None
-                };
-                (fallback_pos, MiniDrawerDirection::Down)
-            };
-
-        self.mini_expanded = next_expanded;
-        self.mini_opened_up = next_expanded && direction == MiniDrawerDirection::Up;
-        self.last_mini_direction = direction;
-
-        win32::set_window_bounds_async(hwnd, target_pos, pw, ph);
-        direction
+        let dir = self.current_mini_direction(window, hwnd);
+        if self.mini_expanded {
+            self.mini_expanded = false;
+            self.drawer_hide_gen = self.drawer_hide_gen.wrapping_add(1);
+            let gen = self.drawer_hide_gen;
+            let p = proxy.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(StdDuration::from_millis(DRAWER_HIDE_DELAY_MS));
+                let _ = p.send_event(UserEvent::HideMiniDrawer(gen));
+            });
+        }
+        dir
     }
 }
 
@@ -237,6 +239,30 @@ pub fn build_main_window(
 
     let pos = initial_window_position(&window, init_w, init_mode);
     window.set_outer_position(pos);
+
+    let hwnd = window.hwnd() as HWND;
+    win32::set_window_opacity(hwnd, init_opacity);
+
+    (window, hwnd)
+}
+
+pub fn build_mini_drawer_window(
+    event_loop: &EventLoop<UserEvent>,
+    init_top: bool,
+    init_opacity: f64,
+) -> (Window, HWND) {
+    let window = WindowBuilder::new()
+        .with_title("Focused Drawer")
+        .with_decorations(false)
+        .with_transparent(true)
+        .with_undecorated_shadow(false)
+        .with_resizable(false)
+        .with_skip_taskbar(true)
+        .with_always_on_top(init_top)
+        .with_inner_size(LogicalSize::new(MINI_W, MINI_POPUP_H))
+        .with_visible(false)
+        .build(event_loop)
+        .expect("build mini drawer window");
 
     let hwnd = window.hwnd() as HWND;
     win32::set_window_opacity(hwnd, init_opacity);

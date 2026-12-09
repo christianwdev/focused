@@ -160,6 +160,11 @@ interface GuardResult {
   state: AppState;
 }
 
+interface MiniDrawerSyncPayload {
+  open: boolean;
+  direction: MiniPlacement;
+}
+
 export interface FocusedAPI {
   getState: () => Promise<AppState>;
   onStateUpdate: (callback: (state: AppState) => void) => () => void;
@@ -216,6 +221,7 @@ export interface FocusedAPI {
   setMiniExpanded: (expanded: boolean) => Promise<MiniPlacement>;
   getMiniPlacement: () => Promise<MiniPlacement>;
   onMiniPlacement: (cb: (direction: MiniPlacement) => void) => () => void;
+  onMiniDrawerState: (cb: (payload: MiniDrawerSyncPayload) => void) => () => void;
   minimizeToTray: () => Promise<void>;
   quitApp: (force?: boolean) => Promise<{ ok: boolean; error?: string }>;
   openDataFolder: () => Promise<void>;

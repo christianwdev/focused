@@ -19,6 +19,7 @@ export function App() {
   const [focusMenuOpen, setFocusMenuOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [miniPlacement, setMiniPlacement] = useState<MiniPlacement>('down');
+  const [miniDrawerOpen, setMiniDrawerOpen] = useState(false);
 
   const showInfoToast = useCallback((text: string) => setToast({ kind: 'info', text }), []);
 
@@ -83,10 +84,17 @@ export function App() {
       if (mounted) setMiniPlacement(dir);
     });
 
+    const unsubscribeDrawer = api.onMiniDrawerState(payload => {
+      if (!mounted) return;
+      setMiniDrawerOpen(payload.open);
+      setMiniPlacement(payload.direction);
+    });
+
     return () => {
       mounted = false;
       unsubscribe();
       unsubscribePlacement();
+      unsubscribeDrawer();
     };
   }, [initializeSync]);
 
@@ -126,6 +134,7 @@ export function App() {
         syncStatus,
         syncError,
         miniPlacement,
+        miniDrawerOpen,
         onAuth: handleAuth,
         onSyncNow: handleSyncNow,
         onSignOut: handleSignOut,

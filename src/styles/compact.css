@@ -373,6 +373,70 @@
   border-bottom: 1px solid var(--hairline);
 }
 
+/* ==================== FLOATING MINI DRAWER POPUP WINDOW ==================== */
+.mini-popup-stage {
+  height: 100%;
+  width: 100%;
+  padding: 4px;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  overflow: hidden;
+}
+
+.mini-popup-stage.open-up {
+  justify-content: flex-end;
+}
+
+.mini-popup-card {
+  width: 100%;
+  max-height: 100%;
+  border-radius: 13px;
+  background: #0e1017;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: var(--inner-light);
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition:
+    opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease;
+}
+
+.mini-popup-card.open-down {
+  transform: translateY(-10px) scale(0.985);
+  transform-origin: top center;
+}
+
+.mini-popup-card.open-up {
+  transform: translateY(10px) scale(0.985);
+  transform-origin: bottom center;
+}
+
+.mini-popup-card.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.mini-popup-card.focus-mode {
+  border-color: var(--mint-border);
+}
+
+.mini-popup-card.lockdown-mode {
+  border-color: var(--crimson-border);
+}
+
+.mini-popup-card .mini-drawer {
+  border-top: none;
+  border-bottom: none;
+  background: transparent;
+}
+
 .mini-queue-row {
   padding: 6px 11px;
   display: flex;

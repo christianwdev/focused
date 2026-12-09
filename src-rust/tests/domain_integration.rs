@@ -767,8 +767,8 @@ fn init_script_wire_contract_deserializes_every_ipc_method() {
 #[test]
 fn mini_drawer_opens_upward_when_near_bottom_and_pins_bottom_edge() {
     use focused::domain::geometry::{
-        compute_mini_drawer_bounds, preferred_mini_drawer_direction, MiniDrawerDirection,
-        PixelRect, WorkArea,
+        compute_mini_popup_bounds, preferred_mini_drawer_direction, MiniDrawerDirection, PixelRect,
+        WorkArea,
     };
 
     let work = WorkArea {
@@ -779,10 +779,12 @@ fn mini_drawer_opens_upward_when_near_bottom_and_pins_bottom_edge() {
     };
     let target_w = 344;
     let collapsed_h = 64;
-    let expanded_h = 220;
+    let popup_h = 168;
+    let overlap = 4;
+    let expanded_h = collapsed_h + popup_h - overlap;
     let pad = 8;
 
-    // 1. Pill near top of screen opens downward with SWP_NOMOVE (`None`) on both expand and collapse.
+    // 1. Pill near top of screen opens DOWNWARD directly below the pill.
     let top_pill = PixelRect {
         x: 1500,
         y: 40,
@@ -793,36 +795,12 @@ fn mini_drawer_opens_upward_when_near_bottom_and_pins_bottom_edge() {
         preferred_mini_drawer_direction(top_pill, work, collapsed_h, expanded_h, pad),
         MiniDrawerDirection::Down
     );
-    let (expand_pos, expand_dir) = compute_mini_drawer_bounds(
-        top_pill,
-        work,
-        target_w,
-        collapsed_h,
-        expanded_h,
-        true,
-        false,
-        pad,
-    );
-    assert_eq!(expand_pos, None);
-    assert_eq!(expand_dir, MiniDrawerDirection::Down);
+    let (down_pos, down_dir) =
+        compute_mini_popup_bounds(top_pill, work, target_w, popup_h, overlap, pad);
+    assert_eq!(down_dir, MiniDrawerDirection::Down);
+    assert_eq!(down_pos, (1500, top_pill.y + collapsed_h - overlap));
 
-    let (collapse_pos, collapse_dir) = compute_mini_drawer_bounds(
-        PixelRect {
-            height: expanded_h,
-            ..top_pill
-        },
-        work,
-        target_w,
-        collapsed_h,
-        expanded_h,
-        false,
-        false,
-        pad,
-    );
-    assert_eq!(collapse_pos, None);
-    assert_eq!(collapse_dir, MiniDrawerDirection::Down);
-
-    // 2. Pill near bottom of screen opens UPWARD and keeps the bottom edge pixel-locked at y=1032.
+    // 2. Pill near bottom of screen opens UPWARD directly above the pill without moving the pill.
     let bottom_pill = PixelRect {
         x: 1500,
         y: 968,
@@ -834,75 +812,22 @@ fn mini_drawer_opens_upward_when_near_bottom_and_pins_bottom_edge() {
         MiniDrawerDirection::Up
     );
 
-    let (up_pos, up_dir) = compute_mini_drawer_bounds(
-        bottom_pill,
-        work,
-        target_w,
-        collapsed_h,
-        expanded_h,
-        true,
-        false,
-        pad,
-    );
+    let ((up_x, up_y), up_dir) =
+        compute_mini_popup_bounds(bottom_pill, work, target_w, popup_h, overlap, pad);
     assert_eq!(up_dir, MiniDrawerDirection::Up);
-    let (up_x, up_y) = up_pos.expect("upward expansion moves top edge up");
     assert_eq!(up_x, 1500);
-    assert_eq!(up_y + expanded_h, bottom_pill.y + collapsed_h);
+    assert_eq!(up_y + popup_h - overlap, bottom_pill.y);
 
-    // Collapsing an upward-opened drawer returns to the exact original bottom-pinned position.
-    let expanded_rect = PixelRect {
-        x: up_x,
-        y: up_y,
-        width: target_w,
-        height: expanded_h,
-    };
-    let (back_pos, back_dir) = compute_mini_drawer_bounds(
-        expanded_rect,
-        work,
-        target_w,
-        collapsed_h,
-        expanded_h,
-        false,
-        true,
-        pad,
-    );
-    assert_eq!(back_pos, Some((1500, 968)));
-    assert_eq!(back_dir, MiniDrawerDirection::Up);
-
-    // 3. Pill parked completely flush against the taskbar (bottom == work.bottom) keeps 0px drift.
+    // 3. Pill parked completely flush against the taskbar opens cleanly above the pill.
     let flush_pill = PixelRect {
         x: 1500,
         y: work.bottom - collapsed_h,
         width: target_w,
         height: collapsed_h,
     };
-    let (flush_up_pos, flush_up_dir) = compute_mini_drawer_bounds(
-        flush_pill,
-        work,
-        target_w,
-        collapsed_h,
-        expanded_h,
-        true,
-        false,
-        pad,
-    );
-    assert_eq!(flush_up_dir, MiniDrawerDirection::Up);
-    assert_eq!(flush_up_pos, Some((1500, work.bottom - expanded_h)));
-    let (flush_back_pos, flush_back_dir) = compute_mini_drawer_bounds(
-        PixelRect {
-            x: 1500,
-            y: work.bottom - expanded_h,
-            width: target_w,
-            height: expanded_h,
-        },
-        work,
-        target_w,
-        collapsed_h,
-        expanded_h,
-        false,
-        true,
-        pad,
-    );
-    assert_eq!(flush_back_pos, Some((1500, work.bottom - collapsed_h)));
-    assert_eq!(flush_back_dir, MiniDrawerDirection::Up);
+    let ((flush_x, flush_y), flush_dir) =
+        compute_mini_popup_bounds(flush_pill, work, target_w, popup_h, overlap, pad);
+    assert_eq!(flush_dir, MiniDrawerDirection::Up);
+    assert_eq!(flush_x, 1500);
+    assert_eq!(flush_y + popup_h - overlap, flush_pill.y);
 }

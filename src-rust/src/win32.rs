@@ -38,8 +38,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SetForegroundWindow,
     SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE,
-    HTCAPTION, LWA_ALPHA, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOMOVE,
-    SWP_NOZORDER, SW_MINIMIZE, SW_RESTORE, SW_SHOW, WM_NCLBUTTONDOWN, WS_EX_LAYERED,
+    HTCAPTION, HWND_TOP, HWND_TOPMOST, LWA_ALPHA, SWP_ASYNCWINDOWPOS, SWP_HIDEWINDOW,
+    SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
+    SW_MINIMIZE, SW_RESTORE, SW_SHOW, WM_NCLBUTTONDOWN, WS_EX_LAYERED,
 };
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -422,6 +423,52 @@ pub fn compute_top_left_safe_pos(hwnd: HWND, target_w: i32, target_h: i32) -> Op
     } else {
         Some((clamped_x, clamped_y))
     }
+}
+
+/// Positions and reveals a floating popup window without stealing focus from the active app.
+pub fn show_popup_at(hwnd: HWND, x: i32, y: i32, physical_w: i32, physical_h: i32, topmost: bool) {
+    if hwnd.is_null() || physical_w <= 0 || physical_h <= 0 {
+        return;
+    }
+    let hwnd_raw = hwnd as usize;
+    std::thread::spawn(move || {
+        let z_order = if topmost { HWND_TOPMOST } else { HWND_TOP };
+        let flags = SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS;
+        // SAFETY: `SetWindowPos` with `SWP_ASYNCWINDOWPOS` is thread-safe across threads on
+        // Windows and validates the HWND internally.
+        unsafe {
+            SetWindowPos(
+                hwnd_raw as HWND,
+                z_order,
+                x,
+                y,
+                physical_w,
+                physical_h,
+                flags,
+            );
+        }
+    });
+}
+
+/// Hides a window asynchronously without moving, resizing, or stealing focus.
+pub fn hide_window_async(hwnd: HWND) {
+    if hwnd.is_null() {
+        return;
+    }
+    let hwnd_raw = hwnd as usize;
+    std::thread::spawn(move || {
+        let flags = SWP_NOMOVE
+            | SWP_NOSIZE
+            | SWP_NOZORDER
+            | SWP_NOACTIVATE
+            | SWP_HIDEWINDOW
+            | SWP_ASYNCWINDOWPOS;
+        // SAFETY: `SetWindowPos` with `SWP_ASYNCWINDOWPOS` is thread-safe across threads on
+        // Windows and validates the HWND internally.
+        unsafe {
+            SetWindowPos(hwnd_raw as HWND, std::ptr::null_mut(), 0, 0, 0, 0, flags);
+        }
+    });
 }
 
 /// Performs a single non-blocking Win32 bounds update on a helper thread via `SWP_ASYNCWINDOWPOS`.
