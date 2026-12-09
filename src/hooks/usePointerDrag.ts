@@ -28,6 +28,24 @@ interface UsePointerDragOptions {
   onReorderList: (orderedIds: string[]) => Promise<void>;
 }
 
+function findTargetIndex(
+  others: TaskItem[],
+  rowRefs: Record<string, HTMLDivElement | null>,
+  centerY: number,
+): number {
+  for (let i = 0; i < others.length; i++) {
+    const other = others[i];
+    if (!other) continue;
+    const el = rowRefs[other.id];
+    if (!el) continue;
+    const rect = el.getBoundingClientRect();
+    if (centerY < rect.top + rect.height / 2) {
+      return i;
+    }
+  }
+  return others.length;
+}
+
 export function usePointerDrag({
   activeTasks,
   completingIds,
@@ -74,19 +92,7 @@ export function usePointerDrag({
       const smoothedTilt = cur.tilt * 0.72 + clampedTilt * 0.28;
 
       const others = activeTasks.filter(t => t.id !== cur.task.id);
-      let nextTarget = others.length;
-      for (let i = 0; i < others.length; i++) {
-        const other = others[i];
-        if (!other) continue;
-        const el = rowRefs.current[other.id];
-        if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        const mid = rect.top + rect.height / 2;
-        if (centerY < mid) {
-          nextTarget = i;
-          break;
-        }
-      }
+      const nextTarget = findTargetIndex(others, rowRefs.current, centerY);
 
       const updated: FloatingDragState = {
         ...cur,

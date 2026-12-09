@@ -1,0 +1,162 @@
+import type React from 'react';
+import { useState } from 'react';
+import { AlertTriangle, Lock, ShieldAlert, SlidersHorizontal, Unlock } from 'lucide-react';
+import type { AppState } from '../../../shared/types';
+import { formatClock, formatTimeOfDay } from '../../utils/format';
+import { formatDurationLabel } from '../../utils/guardInput';
+
+const LOCKDOWN_PRESETS = [
+  { label: '30m', mins: 30 },
+  { label: '1h', mins: 60 },
+  { label: '2h', mins: 120 },
+  { label: '4h', mins: 240 },
+] as const;
+
+interface LockdownHeroProps {
+  lockdown: AppState['lockdown'];
+  nowMs: number;
+  totalEnabled: number;
+  lockDuration: number;
+  strictMode: boolean;
+  onChangeDuration: (mins: number) => void;
+  onToggleStrict: () => void;
+  onStartLockdown: () => Promise<void>;
+  onStopLockdown: () => Promise<void>;
+  onOpenOverride: () => void;
+}
+
+export const LockdownHero: React.FC<LockdownHeroProps> = ({
+  lockdown,
+  nowMs,
+  totalEnabled,
+  lockDuration,
+  strictMode,
+  onChangeDuration,
+  onToggleStrict,
+  onStartLockdown,
+  onStopLockdown,
+  onOpenOverride,
+}) => {
+  const [configOpen, setConfigOpen] = useState(false);
+
+  if (lockdown.active) {
+    const remainingSec = lockdown.endsAt
+      ? Math.max(0, Math.ceil((new Date(lockdown.endsAt).getTime() - nowMs) / 1000))
+      : 0;
+    const totalSec = Math.max(60, (lockdown.durationMinutes || 60) * 60);
+    const pct = Math.min(100, Math.max(0, ((totalSec - remainingSec) / totalSec) * 100));
+    const strictActive = lockdown.strictMode;
+    const ruleLabel = totalEnabled === 1 ? 'rule' : 'rules';
+
+    return (
+      <div className="lockdown-active-box">
+        <div className="row-between">
+          <div className="guard-hero-left">
+            <div className="guard-hero-icon locked">
+              <ShieldAlert size={15} />
+            </div>
+            <div>
+              <div className="guard-hero-title locked">Hard Lockdown Active</div>
+              <div className="guard-hero-sub">
+                {strictActive
+                  ? 'Strict Mode · Rules & quit locked'
+                  : `Blocking ${String(totalEnabled)} active ${ruleLabel}`}
+              </div>
+            </div>
+          </div>
+          <span className="tabular guard-lockdown-clock">{formatClock(remainingSec)}</span>
+        </div>
+
+        <div className="progress-bar">
+          <div className="progress-bar-fill danger" style={{ width: `${String(pct)}%` }} />
+        </div>
+
+        <div className="row-between">
+          <span className="guard-hero-sub">
+            Ends {lockdown.endsAt ? formatTimeOfDay(lockdown.endsAt) : '--'}
+          </span>
+          {strictActive ? (
+            <button type="button" className="btn btn-sm btn-danger-soft" onClick={onOpenOverride}>
+              <AlertTriangle size={11} />
+              Emergency Override
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-sm btn-danger-soft"
+              onClick={() => void onStopLockdown()}
+            >
+              <Unlock size={11} />
+              End Lockdown
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="guard-lockdown-card">
+      <div className="guard-lockdown-head">
+        <button
+          type="button"
+          className="guard-lockdown-summary"
+          onClick={() => setConfigOpen(v => !v)}
+          title="Configure lockdown duration & strict mode"
+        >
+          <div className="guard-hero-icon">
+            <Lock size={13} />
+          </div>
+          <div className="guard-lockdown-meta">
+            <div className="guard-hero-title">Hard Lockdown</div>
+            <div className="guard-hero-sub">
+              <span>{formatDurationLabel(lockDuration)}</span>
+              <span>·</span>
+              <span>{strictMode ? 'Strict' : 'Standard'}</span>
+              <SlidersHorizontal size={10} style={{ marginLeft: 2, opacity: 0.7 }} />
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          className={`btn btn-sm ${totalEnabled > 0 ? 'btn-danger' : 'btn-danger-soft'} guard-lock-cta`}
+          onClick={() => void onStartLockdown()}
+        >
+          <ShieldAlert size={12} />
+          Lock {formatDurationLabel(lockDuration)}
+        </button>
+      </div>
+
+      {configOpen && (
+        <div className="guard-lockdown-drawer">
+          <div className="guard-preset-grid">
+            {LOCKDOWN_PRESETS.map(p => (
+              <button
+                key={p.mins}
+                type="button"
+                className={`guard-preset-pill ${lockDuration === p.mins ? 'active' : ''}`}
+                onClick={() => onChangeDuration(p.mins)}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div className="guard-strict-row">
+            <div>
+              <div className="guard-strict-title">Strict Mode</div>
+              <div className="guard-strict-sub">
+                Locks rules &amp; quit · 20s cooldown + phrase to unlock
+              </div>
+            </div>
+            <button
+              type="button"
+              className={`toggle danger ${strictMode ? 'on' : ''}`}
+              onClick={onToggleStrict}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

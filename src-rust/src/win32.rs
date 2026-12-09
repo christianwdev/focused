@@ -30,6 +30,7 @@ use windows_sys::Win32::System::Threading::{
     CreateMutexW, GetCurrentProcessId, OpenProcess, TerminateProcess, PROCESS_TERMINATE,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
+use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SetForegroundWindow,
@@ -50,6 +51,15 @@ fn to_wide(s: &str) -> Vec<u16> {
 fn from_wide(buf: &[u16]) -> String {
     let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     String::from_utf16_lossy(&buf[..end])
+}
+
+/// Sets the Windows AppUserModelID so Taskbar grouping and OS metadata identify the app as Focused.
+pub fn set_app_user_model_id(app_id: &str) {
+    let wide = to_wide(app_id);
+    // SAFETY: `wide` is a valid null-terminated UTF-16 string that outlives the call.
+    unsafe {
+        let _ = SetCurrentProcessExplicitAppUserModelID(wide.as_ptr());
+    }
 }
 
 /// Atomically replaces `dst` with `src` on Windows (`MOVEFILE_REPLACE_EXISTING`).

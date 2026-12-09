@@ -8,52 +8,148 @@ use tray_icon::{
     Icon as TrayIconImg, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
 };
 
+fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn mix(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+
+fn sd_round_box(px: f32, py: f32, bx: f32, by: f32, r: f32) -> f32 {
+    let qx = px.abs() - bx + r;
+    let qy = py.abs() - by + r;
+    qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r
+}
+
+fn sd_segment(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+    let pax = px - ax;
+    let pay = py - ay;
+    let bax = bx - ax;
+    let bay = by - ay;
+    let h = ((pax * bax + pay * bay) / (bax * bax + bay * bay)).clamp(0.0, 1.0);
+    (pax - bax * h).hypot(pay - bay * h)
+}
+
+fn sample_icon_pixel(u: f32, v: f32, locked: bool, aa: f32) -> [f32; 4] {
+    let box_d = sd_round_box(u, v, 0.90, 0.90, 0.42);
+    let outer_alpha = 1.0 - smoothstep(-aa, aa, box_d);
+    if outer_alpha <= 0.001 {
+        return [0.0; 4];
+    }
+
+    let (acc_top, acc_bot, check_tint) = if locked {
+        (
+            [251.0f32, 113.0, 133.0],
+            [225.0f32, 29.0, 72.0],
+            [255.0f32, 228.0, 232.0],
+        )
+    } else {
+        (
+            [56.0f32, 232.0, 181.0],
+            [16.0f32, 185.0, 129.0],
+            [220.0f32, 252.0, 240.0],
+        )
+    };
+
+    let grad_t = ((v + 0.90) / 1.80).clamp(0.0, 1.0);
+    let mut r = mix(24.0, 10.0, grad_t);
+    let mut g = mix(28.0, 12.0, grad_t);
+    let mut b = mix(38.0, 18.0, grad_t);
+
+    // Subtle top ambient sheen
+    let glow_dist = (u * 0.90).hypot((v + 0.65) * 1.15);
+    let sheen = (-glow_dist * glow_dist * 2.2).exp() * 0.24;
+    r = mix(r, acc_top[0], sheen);
+    g = mix(g, acc_top[1], sheen);
+    b = mix(b, acc_top[2], sheen);
+
+    // Crisp hairline inner rim
+    let rim_width = 0.034f32.max(aa * 1.4);
+    let rim_mask = smoothstep(-rim_width - aa, -rim_width + aa, box_d);
+    let top_hi = (1.0 - (v + 0.90) / 1.20).clamp(0.0, 1.0);
+    let rim_opacity = mix(0.32, 0.55, top_hi);
+    r = mix(
+        r,
+        mix(acc_bot[0] * 0.65, 255.0, top_hi * 0.42),
+        rim_mask * rim_opacity,
+    );
+    g = mix(
+        g,
+        mix(acc_bot[1] * 0.65, 255.0, top_hi * 0.42),
+        rim_mask * rim_opacity,
+    );
+    b = mix(
+        b,
+        mix(acc_bot[2] * 0.65, 255.0, top_hi * 0.42),
+        rim_mask * rim_opacity,
+    );
+
+    // Precision focus ring with soft glow
+    let ring_dist = (u.hypot(v) - 0.53).abs() - 0.082;
+    let ring_glow = (-ring_dist.max(0.0) * 7.5).exp() * 0.22;
+    r = mix(r, acc_top[0], ring_glow);
+    g = mix(g, acc_top[1], ring_glow);
+    b = mix(b, acc_top[2], ring_glow);
+
+    let ring_mask = 1.0 - smoothstep(-aa, aa, ring_dist);
+    if ring_mask > 0.0 {
+        let rt = ((u + v + 1.2) / 2.4).clamp(0.0, 1.0);
+        r = mix(r, mix(acc_top[0], acc_bot[0], rt), ring_mask);
+        g = mix(g, mix(acc_top[1], acc_bot[1], rt), ring_mask);
+        b = mix(b, mix(acc_top[2], acc_bot[2], rt), ring_mask);
+    }
+
+    // Smooth rounded-cap checkmark centered inside the ring
+    let seg1 = sd_segment(u, v, -0.23, 0.02, -0.05, 0.20);
+    let seg2 = sd_segment(u, v, -0.05, 0.20, 0.26, -0.17);
+    let chk_mask = 1.0 - smoothstep(-aa, aa, seg1.min(seg2) - 0.082);
+    if chk_mask > 0.0 {
+        let ct = ((v + 0.25) / 0.50).clamp(0.0, 1.0);
+        r = mix(r, mix(255.0, check_tint[0], ct), chk_mask);
+        g = mix(g, mix(255.0, check_tint[1], ct), chk_mask);
+        b = mix(b, mix(255.0, check_tint[2], ct), chk_mask);
+    }
+
+    [r, g, b, outer_alpha * 255.0]
+}
+
+/// Renders an anti-aliased (4x4 supersampled) RGBA icon matching `assets/focused.ico`.
 pub fn generate_rgba_icon(locked: bool) -> (Vec<u8>, u32, u32) {
     let size = 64u32;
+    let samples = 4u32;
+    let aa = 1.6 / size as f32;
     let mut buf = vec![0u8; (size * size * 4) as usize];
-    let (rim_r, rim_g, rim_b) = if locked {
-        (244u8, 63u8, 94u8)
-    } else {
-        (16u8, 185u8, 129u8)
-    };
-    let (chk_r, chk_g, chk_b) = if locked {
-        (251u8, 113u8, 133u8)
-    } else {
-        (52u8, 211u8, 153u8)
-    };
 
     for y in 0..size {
         for x in 0..size {
-            let idx = ((y * size + x) * 4) as usize;
-            let xf = x as f32;
-            let yf = y as f32;
-            let cx = (xf - 31.5).abs() - 17.5;
-            let cy = (yf - 31.5).abs() - 17.5;
-            let ox = cx.max(0.0);
-            let oy = cy.max(0.0);
-            let sdf = (ox * ox + oy * oy).sqrt() + cx.max(cy).min(0.0) - 12.5;
-            if sdf <= 0.0 {
-                let mut r = (22.0 - (yf / 64.0) * 10.0) as u8;
-                let mut g = (28.0 - (yf / 64.0) * 12.0) as u8;
-                let mut b = (42.0 - (yf / 64.0) * 16.0) as u8;
-                if sdf > -2.0 {
-                    r = rim_r;
-                    g = rim_g;
-                    b = rim_b;
+            let mut r_acc = 0.0f32;
+            let mut g_acc = 0.0f32;
+            let mut b_acc = 0.0f32;
+            let mut a_acc = 0.0f32;
+            for sy in 0..samples {
+                for sx in 0..samples {
+                    let u =
+                        ((x as f32 + (sx as f32 + 0.5) / samples as f32) / size as f32) * 2.0 - 1.0;
+                    let v =
+                        ((y as f32 + (sy as f32 + 0.5) / samples as f32) / size as f32) * 2.0 - 1.0;
+                    let [r, g, b, a] = sample_icon_pixel(u, v, locked, aa);
+                    let w = a / 255.0;
+                    r_acc += r * w;
+                    g_acc += g * w;
+                    b_acc += b * w;
+                    a_acc += a;
                 }
-                let d1 = ((xf - 24.0) - (yf - 34.0)).abs() / std::f32::consts::SQRT_2;
-                let seg1 = (19.0..=29.0).contains(&xf) && (29.0..=40.0).contains(&yf) && d1 < 3.0;
-                let d2 = ((xf - 28.0) + (yf - 39.0)).abs() / std::f32::consts::SQRT_2;
-                let seg2 = (27.0..=46.0).contains(&xf) && (21.0..=41.0).contains(&yf) && d2 < 3.0;
-                if seg1 || seg2 {
-                    r = chk_r;
-                    g = chk_g;
-                    b = chk_b;
-                }
-                buf[idx] = r;
-                buf[idx + 1] = g;
-                buf[idx + 2] = b;
-                buf[idx + 3] = 255;
+            }
+            let a = a_acc / (samples * samples) as f32;
+            if a > 0.5 {
+                let idx = ((y * size + x) * 4) as usize;
+                let inv = 255.0 / a_acc;
+                buf[idx] = (r_acc * inv).round().clamp(0.0, 255.0) as u8;
+                buf[idx + 1] = (g_acc * inv).round().clamp(0.0, 255.0) as u8;
+                buf[idx + 2] = (b_acc * inv).round().clamp(0.0, 255.0) as u8;
+                buf[idx + 3] = a.round().clamp(0.0, 255.0) as u8;
             }
         }
     }

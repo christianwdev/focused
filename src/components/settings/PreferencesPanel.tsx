@@ -1,0 +1,127 @@
+import type React from 'react';
+import { FolderOpen, Power } from 'lucide-react';
+import type { AppSettings } from '../../../shared/types';
+
+const GOAL_PRESETS = [120, 180, 240, 360, 480] as const;
+
+interface PreferencesPanelProps {
+  settings: AppSettings;
+  strictLockActive: boolean;
+  onUpdate: (patch: Partial<AppSettings>) => Promise<void>;
+  onOpenDataFolder: () => Promise<void>;
+  onQuit: () => Promise<void>;
+}
+
+export const PreferencesPanel: React.FC<PreferencesPanelProps> = ({
+  settings,
+  strictLockActive,
+  onUpdate,
+  onOpenDataFolder,
+  onQuit,
+}) => {
+  const goalHours = Math.round((settings.dailyGoalMinutes / 60) * 10) / 10;
+
+  return (
+    <div className="prefs-panel">
+      <div className="prefs-section">
+        <div className="prefs-section-label">Window</div>
+        <div className="surface-group">
+          <div className="prefs-row">
+            <div>
+              <div className="prefs-row-title">Pin Always on Top</div>
+              <div className="prefs-row-sub">Keep Focused floating above other windows</div>
+            </div>
+            <button
+              type="button"
+              className={`toggle ${settings.alwaysOnTop ? 'on' : ''}`}
+              onClick={() => void onUpdate({ alwaysOnTop: !settings.alwaysOnTop })}
+            />
+          </div>
+
+          <div className="prefs-row">
+            <div>
+              <div className="prefs-row-title">Launch on Startup</div>
+              <div className="prefs-row-sub">Auto-open when signing into Windows</div>
+            </div>
+            <button
+              type="button"
+              className={`toggle ${settings.launchOnStartup ? 'on' : ''}`}
+              onClick={() => void onUpdate({ launchOnStartup: !settings.launchOnStartup })}
+            />
+          </div>
+
+          <div className="prefs-row prefs-row-stack">
+            <div className="row-between" style={{ width: '100%' }}>
+              <span className="prefs-row-title">Window Opacity</span>
+              <span className="tabular prefs-opacity-badge">
+                {Math.round(settings.opacity * 100)}%
+              </span>
+            </div>
+            <input
+              className="prefs-range"
+              type="range"
+              min={75}
+              max={100}
+              value={Math.round(settings.opacity * 100)}
+              onChange={e => void onUpdate({ opacity: Number(e.target.value) / 100 })}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="prefs-section">
+        <div className="row-between">
+          <span className="prefs-section-label">Daily Work Goal</span>
+          <span className="tabular prefs-goal-val">{goalHours}h / day</span>
+        </div>
+        <div className="prefs-goal-grid">
+          {GOAL_PRESETS.map(mins => (
+            <button
+              key={mins}
+              type="button"
+              className={`prefs-goal-pill ${settings.dailyGoalMinutes === mins ? 'active' : ''}`}
+              onClick={() => void onUpdate({ dailyGoalMinutes: mins })}
+            >
+              {mins / 60}h
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="prefs-shortcuts">
+        <div className="prefs-shortcut-item">
+          <span className="kbd-group">
+            <kbd>Ctrl</kbd>
+            <kbd>Shift</kbd>
+            <kbd>K</kbd>
+          </span>
+          <span>Toggle Focused</span>
+        </div>
+        <div className="prefs-shortcut-item">
+          <span className="kbd-group">
+            <kbd>Ctrl</kbd>
+            <kbd>N</kbd>
+          </span>
+          <span>New task</span>
+        </div>
+      </div>
+
+      <div className="prefs-footer">
+        <button type="button" className="btn btn-sm" onClick={() => void onOpenDataFolder()}>
+          <FolderOpen size={12} />
+          Data Folder
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm btn-danger-soft"
+          onClick={() => void onQuit()}
+          disabled={strictLockActive}
+          title={strictLockActive ? 'Locked during Strict Lockdown' : 'Quit Focused completely'}
+        >
+          <Power size={12} />
+          Quit Focused
+        </button>
+      </div>
+    </div>
+  );
+};

@@ -314,6 +314,8 @@ fn main() {
         }
     }));
 
+    win32::set_app_user_model_id("Focused.Desktop.App");
+
     if !win32::acquire_single_instance_or_focus() {
         return;
     }
@@ -333,7 +335,8 @@ fn main() {
     };
 
     let (w_rgba, iw, ih) = tray::generate_rgba_icon(init_locked);
-    let window_icon = TaoIcon::from_rgba(w_rgba, iw, ih).ok();
+    let window_icon = TaoIcon::from_rgba(w_rgba.clone(), iw, ih).ok();
+    let taskbar_icon = TaoIcon::from_rgba(w_rgba, iw, ih).ok();
     let (init_w, init_h) = mode_dimensions(init_mode);
     let init_is_full = init_mode == ViewMode::Full;
 
@@ -347,6 +350,7 @@ fn main() {
         .with_inner_size(LogicalSize::new(init_w, init_h))
         .with_min_inner_size(LogicalSize::new(MINI_W, MINI_H_COLLAPSED))
         .with_window_icon(window_icon)
+        .with_taskbar_icon(taskbar_icon)
         .with_visible(false)
         .build(&event_loop)
         .expect("build window");

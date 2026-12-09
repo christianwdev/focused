@@ -11,6 +11,68 @@ import {
   type SyncStatus,
 } from '../utils/syncClient';
 
+interface SyncOutcome {
+  status: SyncStatus;
+  error: string | null;
+  appliedState?: AppState;
+  fingerprintedState?: AppState;
+}
+
+async function executeSyncCycle(
+  cfg: SyncConfig,
+  curState: AppState,
+  forcePush: boolean,
+  persistSyncConfig: (next: SyncConfig) => Promise<SyncConfig>,
+): Promise<SyncOutcome> {
+  if (forcePush) {
+    const pushed = await pushRemoteState(cfg, curState);
+    if (!pushed.ok) {
+      if (pushed.unauthorized) {
+        await persistSyncConfig({ ...cfg, sessionToken: null, csrfToken: null });
+        return { status: 'error', error: pushed.error };
+      }
+      return { status: 'offline', error: pushed.error };
+    }
+
+    await persistSyncConfig(pushed.config);
+    if (pushed.data.merged) {
+      const applied = await getFocusedApi().applySyncedState(pushed.data.state);
+      return { status: 'synced', error: null, appliedState: applied, fingerprintedState: applied };
+    }
+    return { status: 'synced', error: null, fingerprintedState: curState };
+  }
+
+  const pulled = await pullRemoteState(cfg);
+  if (!pulled.ok) {
+    if (pulled.unauthorized) {
+      await persistSyncConfig({ ...cfg, sessionToken: null, csrfToken: null });
+      return { status: 'error', error: pulled.error };
+    }
+    return { status: 'offline', error: pulled.error };
+  }
+
+  const activeCfg = pulled.config;
+  if (pulled.data.revision === 0 || !pulled.data.state) {
+    const pushed = await pushRemoteState(activeCfg, curState);
+    if (!pushed.ok) return { status: 'offline', error: pushed.error };
+    await persistSyncConfig(pushed.config);
+    return { status: 'synced', error: null, fingerprintedState: curState };
+  }
+
+  if (pulled.data.revision > activeCfg.revision) {
+    const applied = await getFocusedApi().applySyncedState(pulled.data.state);
+    await persistSyncConfig({
+      ...activeCfg,
+      revision: pulled.data.revision,
+      lastSyncedAt: pulled.data.updatedAt,
+    });
+    return { status: 'synced', error: null, appliedState: applied, fingerprintedState: applied };
+  }
+
+  await persistSyncConfig(activeCfg);
+  return { status: 'synced', error: null, fingerprintedState: curState };
+}
+
 interface UseCloudSyncOptions {
   state: AppState | null;
   onStateApplied: (next: AppState) => void;
@@ -24,9 +86,9 @@ export function useCloudSync({ state, onStateApplied, onInfoToast }: UseCloudSyn
 
   const syncConfigRef = useRef<SyncConfig | null>(null);
   const stateRef = useRef<AppState | null>(null);
-  const lastSyncedFingerprintRef = useRef<string>('');
-  const lastCountersFingerprintRef = useRef<string>('');
-  const lastSyncAttemptAtRef = useRef<number>(0);
+  const lastSyncedFingerprintRef = useRef('');
+  const lastCountersFingerprintRef = useRef('');
+  const lastSyncAttemptAtRef = useRef(0);
   const syncInFlightRef = useRef(false);
   const pushDebounceRef = useRef<number | null>(null);
 
@@ -48,86 +110,18 @@ export function useCloudSync({ state, onStateApplied, onInfoToast }: UseCloudSyn
 
       syncInFlightRef.current = true;
       lastSyncAttemptAtRef.current = Date.now();
-      if (!options?.silent) {
-        setSyncStatus('syncing');
-      }
+      if (!options?.silent) setSyncStatus('syncing');
       setSyncError(null);
 
       try {
-        if (forcePush) {
-          const pushed = await pushRemoteState(cfg, curState);
-          if (!pushed.ok) {
-            if (pushed.unauthorized) {
-              const cleared: SyncConfig = { ...cfg, sessionToken: null, csrfToken: null };
-              await persistSyncConfig(cleared);
-              setSyncStatus('error');
-              setSyncError(pushed.error);
-            } else {
-              setSyncStatus('offline');
-              setSyncError(pushed.error);
-            }
-            return;
-          }
-
-          await persistSyncConfig(pushed.config);
-          if (pushed.data.merged) {
-            const applied = await getFocusedApi().applySyncedState(pushed.data.state);
-            lastSyncedFingerprintRef.current = stateSyncFingerprint(applied);
-            lastCountersFingerprintRef.current = stateCountersFingerprint(applied);
-            onStateApplied(applied);
-          } else {
-            lastSyncedFingerprintRef.current = stateSyncFingerprint(curState);
-            lastCountersFingerprintRef.current = stateCountersFingerprint(curState);
-          }
-          setSyncStatus('synced');
-          return;
+        const outcome = await executeSyncCycle(cfg, curState, forcePush, persistSyncConfig);
+        if (outcome.fingerprintedState) {
+          lastSyncedFingerprintRef.current = stateSyncFingerprint(outcome.fingerprintedState);
+          lastCountersFingerprintRef.current = stateCountersFingerprint(outcome.fingerprintedState);
         }
-
-        const pulled = await pullRemoteState(cfg);
-        if (!pulled.ok) {
-          if (pulled.unauthorized) {
-            const cleared: SyncConfig = { ...cfg, sessionToken: null, csrfToken: null };
-            await persistSyncConfig(cleared);
-            setSyncStatus('error');
-            setSyncError(pulled.error);
-          } else {
-            setSyncStatus('offline');
-            setSyncError(pulled.error);
-          }
-          return;
-        }
-
-        let activeCfg = pulled.config;
-        if (pulled.data.revision === 0 || !pulled.data.state) {
-          const pushed = await pushRemoteState(activeCfg, curState);
-          if (pushed.ok) {
-            activeCfg = await persistSyncConfig(pushed.config);
-            lastSyncedFingerprintRef.current = stateSyncFingerprint(curState);
-            lastCountersFingerprintRef.current = stateCountersFingerprint(curState);
-            setSyncStatus('synced');
-          } else {
-            setSyncStatus('offline');
-            setSyncError(pushed.error);
-          }
-          return;
-        }
-
-        if (pulled.data.revision > activeCfg.revision) {
-          const applied = await getFocusedApi().applySyncedState(pulled.data.state);
-          lastSyncedFingerprintRef.current = stateSyncFingerprint(applied);
-          lastCountersFingerprintRef.current = stateCountersFingerprint(applied);
-          onStateApplied(applied);
-          await persistSyncConfig({
-            ...activeCfg,
-            revision: pulled.data.revision,
-            lastSyncedAt: pulled.data.updatedAt,
-          });
-        } else {
-          lastSyncedFingerprintRef.current = stateSyncFingerprint(curState);
-          lastCountersFingerprintRef.current = stateCountersFingerprint(curState);
-          await persistSyncConfig(activeCfg);
-        }
-        setSyncStatus('synced');
+        if (outcome.appliedState) onStateApplied(outcome.appliedState);
+        setSyncStatus(outcome.status);
+        setSyncError(outcome.error);
       } finally {
         syncInFlightRef.current = false;
       }
@@ -142,9 +136,7 @@ export function useCloudSync({ state, onStateApplied, onInfoToast }: UseCloudSyn
       stateRef.current = initial;
       lastSyncedFingerprintRef.current = stateSyncFingerprint(initial);
       lastCountersFingerprintRef.current = stateCountersFingerprint(initial);
-      if (cfg.sessionToken) {
-        void runSyncCycle(false, { overrideConfig: cfg });
-      }
+      if (cfg.sessionToken) void runSyncCycle(false, { overrideConfig: cfg });
     },
     [runSyncCycle],
   );
@@ -204,15 +196,12 @@ export function useCloudSync({ state, onStateApplied, onInfoToast }: UseCloudSyn
     [onInfoToast, persistSyncConfig, runSyncCycle],
   );
 
-  const handleSyncNow = useCallback(async () => {
-    await runSyncCycle(true);
-  }, [runSyncCycle]);
+  const handleSyncNow = useCallback(async () => runSyncCycle(true), [runSyncCycle]);
 
   const handleSignOut = useCallback(async () => {
     const cfg = syncConfigRef.current;
     if (!cfg) return;
-    const cleared = await logoutDesktop(cfg);
-    await persistSyncConfig(cleared);
+    await persistSyncConfig(await logoutDesktop(cfg));
     setSyncStatus('disconnected');
     setSyncError(null);
     onInfoToast('Signed out of Cloud Sync.');

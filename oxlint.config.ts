@@ -19,6 +19,14 @@ export default defineConfig({
     'eslint/prefer-object-spread': 'error',
     'eslint/eqeqeq': 'error',
     'eslint/no-underscore-dangle': ['error', { allow: ['_id'] }],
+    'eslint/max-lines': ['error', { max: 300, skipBlankLines: true, skipComments: true }],
+    'eslint/max-lines-per-function': [
+      'error',
+      { max: 140, skipBlankLines: true, skipComments: true },
+    ],
+    'eslint/max-depth': ['error', 4],
+    'eslint/no-nested-ternary': 'error',
+    'eslint/no-else-return': 'error',
     'typescript/consistent-type-imports': 'error',
     'typescript/no-explicit-any': 'error',
     'typescript/no-non-null-assertion': 'error',
@@ -49,9 +57,20 @@ export default defineConfig({
       },
       rules: {
         'react/react-in-jsx-scope': 'off',
+        'react/self-closing-comp': 'error',
+        'react/jsx-boolean-value': ['error', 'never'],
+        'react/jsx-curly-brace-presence': ['error', { props: 'never', children: 'never' }],
+        'react/jsx-max-depth': ['error', { max: 6 }],
         'jsx-a11y/click-events-have-key-events': 'off',
         'jsx-a11y/no-static-element-interactions': 'off',
         'jsx-a11y/no-autofocus': 'off',
+      },
+    },
+    {
+      files: ['src/**/*.test.{ts,tsx}'],
+      rules: {
+        'eslint/max-lines': 'off',
+        'eslint/max-lines-per-function': 'off',
       },
     },
     {
