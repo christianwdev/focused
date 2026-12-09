@@ -460,6 +460,7 @@ pub fn build_main_window(
     window.set_outer_position(pos);
 
     let hwnd = window.hwnd() as HWND;
+    win32::disable_dwm_border_and_rounding(hwnd);
     win32::set_window_opacity(hwnd, init_opacity);
 
     (window, hwnd)

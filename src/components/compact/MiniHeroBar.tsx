@@ -69,7 +69,7 @@ function MiniHeroControls({
   onToggleDrawer,
 }: MiniHeroControlsProps) {
   return (
-    <div className="mini-hero-right">
+    <div className="mini-hero-right" onDoubleClick={e => e.stopPropagation()}>
       <div className="mini-hover-win">
         <button
           type="button"
@@ -78,15 +78,6 @@ function MiniHeroControls({
           title={alwaysOnTop ? 'Pinned on top' : 'Pin always on top'}
         >
           {alwaysOnTop ? <Pin size={11} /> : <PinOff size={11} />}
-        </button>
-
-        <button
-          type="button"
-          className="icon-btn mini-win-btn"
-          onClick={onExpand}
-          title="Expand full HUD"
-        >
-          <Maximize2 size={11} />
         </button>
 
         <button
@@ -119,10 +110,19 @@ function MiniHeroControls({
           onClick={onToggleDrawer}
           title={drawerOpen ? 'Hide up-next list' : `Show ${String(upNextCount)} up-next tasks`}
         >
-          {!drawerOpen && <span className="tabular">{upNextCount}</span>}
+          <span className="tabular">{upNextCount}</span>
           <ChevronDown size={12} className="mini-chevron" />
         </button>
       )}
+
+      <button
+        type="button"
+        className="icon-btn mini-expand-btn"
+        onClick={onExpand}
+        title="Expand full HUD"
+      >
+        <Maximize2 size={11} />
+      </button>
     </div>
   );
 }
@@ -159,7 +159,13 @@ export function MiniHeroBar({
   const running = state.timer.running;
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target instanceof HTMLElement && e.target.closest('button')) return;
+    if (
+      e.target instanceof Element &&
+      e.target.closest('button, .mini-hero-right, .mini-check-slot')
+    ) {
+      return;
+    }
+
     onExpand();
   };
 

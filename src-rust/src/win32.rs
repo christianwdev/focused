@@ -15,6 +15,10 @@ use windows_sys::Win32::Foundation::{
     CloseHandle, GetLastError, BOOL, ERROR_ALREADY_EXISTS, HWND, INVALID_HANDLE_VALUE, LPARAM,
     RECT, SYSTEMTIME,
 };
+use windows_sys::Win32::Graphics::Dwm::{
+    DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE,
+    DWMWCP_DONOTROUND,
+};
 use windows_sys::Win32::Graphics::Gdi::{
     CreateRectRgn, DeleteObject, GetMonitorInfoW, MonitorFromWindow, SetWindowRgn, MONITORINFO,
     MONITOR_DEFAULTTONEAREST,
@@ -433,6 +437,32 @@ pub fn is_left_mouse_button_down() -> bool {
     unsafe { (GetAsyncKeyState(i32::from(VK_LBUTTON)) as u16 & 0x8000) != 0 }
 }
 
+/// Disables Windows 11's automatic 1px DWM accent border and system corner rounding so
+/// custom CSS-rounded transparent surfaces and `SetWindowRgn` clips never show a system border.
+pub fn disable_dwm_border_and_rounding(hwnd: HWND) {
+    if hwnd.is_null() {
+        return;
+    }
+    let no_round = DWMWCP_DONOTROUND as u32;
+    let no_border = DWMWA_COLOR_NONE;
+    // SAFETY: `hwnd` is our own live window handle and both attribute pointers reference valid
+    // stack `u32` values matching the 4-byte size passed to `DwmSetWindowAttribute`.
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+            (&no_round as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR as u32,
+            (&no_border as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+    }
+}
+
 /// Restricts the window's visible and mouse hit-test area to the given physical client rectangle.
 /// Pixels outside the rect pass mouse events straight through to underlying windows.
 pub fn set_window_clip_rect(hwnd: HWND, left: i32, top: i32, right: i32, bottom: i32) {
@@ -447,6 +477,7 @@ pub fn set_window_clip_rect(hwnd: HWND, left: i32, top: i32, right: i32, bottom:
             DeleteObject(rgn);
         }
     }
+    disable_dwm_border_and_rounding(hwnd);
 }
 
 /// Clears any window clip region so the entire window rectangle renders and receives input.
@@ -458,6 +489,7 @@ pub fn clear_window_clip_rect(hwnd: HWND) {
     unsafe {
         SetWindowRgn(hwnd, std::ptr::null_mut(), 1);
     }
+    disable_dwm_border_and_rounding(hwnd);
 }
 
 /// Performs a non-blocking Win32 bounds update on a helper thread via `SWP_ASYNCWINDOWPOS`,
