@@ -2957,10 +2957,6 @@ button {
   background: rgba(10, 12, 17, 0.95);
 }
 
-.auth-field-compact {
-  height: 34px;
-}
-
 .auth-field-icon {
   display: inline-flex;
   align-items: center;
@@ -3005,43 +3001,6 @@ button {
 .auth-eye-btn:hover {
   color: var(--text);
   background: rgba(255, 255, 255, 0.07);
-}
-
-.auth-server-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 2px 3px;
-  font-size: 11px;
-}
-
-.auth-server-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--text-muted);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.auth-server-toggle,
-.auth-server-done {
-  font-size: 11px;
-  font-weight: 550;
-  color: var(--text-secondary);
-  padding: 2px 6px;
-  border-radius: 5px;
-  transition:
-    color 0.14s ease,
-    background 0.14s ease;
-}
-
-.auth-server-toggle:hover,
-.auth-server-done:hover {
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.06);
 }
 
 .auth-error-banner {
@@ -3122,43 +3081,6 @@ button {
   gap: 4px;
   font-size: 10.5px;
   color: var(--text-muted);
-}
-
-.account-stat-strip {
-  display: flex;
-  align-items: center;
-  padding: 9px 12px;
-  border-radius: 11px;
-  background: rgba(8, 10, 14, 0.55);
-  border: 1px solid var(--border);
-}
-
-.account-stat-cell {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.account-stat-divider {
-  width: 1px;
-  height: 24px;
-  background: var(--border);
-  margin: 0 12px;
-}
-
-.account-stat-label {
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
-}
-
-.account-stat-val {
-  font-size: 12px;
-  font-weight: 550;
-  color: var(--text);
 }
 
 .account-actions-row {

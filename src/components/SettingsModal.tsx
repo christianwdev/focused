@@ -7,7 +7,6 @@ import {
   Eye,
   EyeOff,
   FolderOpen,
-  Globe,
   Loader2,
   Lock,
   LogOut,
@@ -19,6 +18,8 @@ import {
 } from 'lucide-react';
 import type { AppSettings, SyncConfig } from '../../shared/types';
 import type { SyncStatus } from '../utils/syncClient';
+
+const DEFAULT_SYNC_SERVER = 'https://focused-api.christianw.dev';
 
 interface SettingsModalProps {
   initialTab: 'account' | 'general';
@@ -41,18 +42,10 @@ interface SettingsModalProps {
   onSignOut: () => Promise<void>;
 }
 
-function formatHost(rawUrl: string): string {
-  try {
-    return new URL(rawUrl).host;
-  } catch {
-    return rawUrl.replace(/^https?:\/\//, '') || 'focused-api.christianw.dev';
-  }
-}
-
 function formatSyncedTime(iso: string | null): string {
-  if (!iso) return 'Not synced yet';
+  if (!iso) return 'Ready to sync';
   const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return 'Recently';
+  if (Number.isNaN(dt.getTime())) return 'Synced recently';
   const diffSec = Math.floor((Date.now() - dt.getTime()) / 1000);
   if (diffSec < 15) return 'Synced just now';
   if (diffSec < 60) return `Synced ${String(diffSec)}s ago`;
@@ -78,10 +71,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'account' | 'general'>(initialTab);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [serverUrl, setServerUrl] = useState(
-    syncConfig?.serverUrl ?? 'https://focused-api.christianw.dev',
-  );
-  const [showServerInput, setShowServerInput] = useState(false);
   const [email, setEmail] = useState(syncConfig?.email ?? '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -103,6 +92,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (!email.trim() || !password) return;
     setBusy(true);
     setFormError(null);
+    const serverUrl = syncConfig?.serverUrl || DEFAULT_SYNC_SERVER;
     const err = await onAuth(authMode, serverUrl, email, password);
     setBusy(false);
     if (err) {
@@ -159,8 +149,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="account-meta">
                   <div className="account-email">{syncConfig.email ?? 'Signed in'}</div>
                   <div className="account-subline">
-                    <Globe size={10} />
-                    <span>{formatHost(syncConfig.serverUrl)}</span>
+                    {syncStatus === 'syncing'
+                      ? 'Syncing changes...'
+                      : syncStatus === 'offline'
+                        ? 'Offline · will retry automatically'
+                        : formatSyncedTime(syncConfig.lastSyncedAt)}
                   </div>
                 </div>
                 <span className={`sync-pill ${syncStatus}`}>
@@ -177,23 +170,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   ) : syncStatus === 'offline' ? (
                     'Offline'
                   ) : (
-                    'Action needed'
+                    'Needs login'
                   )}
                 </span>
-              </div>
-
-              <div className="account-stat-strip">
-                <div className="account-stat-cell">
-                  <span className="account-stat-label">Last sync</span>
-                  <span className="account-stat-val">
-                    {formatSyncedTime(syncConfig.lastSyncedAt)}
-                  </span>
-                </div>
-                <div className="account-stat-divider" />
-                <div className="account-stat-cell">
-                  <span className="account-stat-label">Revision</span>
-                  <span className="account-stat-val tabular">r{String(syncConfig.revision)}</span>
-                </div>
               </div>
 
               {syncError && (
@@ -233,7 +212,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {authMode === 'login' ? 'Sign in to Focused' : 'Create your account'}
                 </div>
                 <div className="auth-hero-sub">
-                  Sync tasks, focus sessions &amp; guards across your devices
+                  Sync your tasks, focus sessions &amp; guards across devices
                 </div>
               </div>
 
@@ -302,43 +281,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 </label>
 
-                {showServerInput ? (
-                  <label className="auth-field auth-field-compact">
-                    <span className="auth-field-icon">
-                      <Globe size={12} />
-                    </span>
-                    <input
-                      className="auth-input"
-                      type="url"
-                      placeholder="https://focused-api.christianw.dev"
-                      value={serverUrl}
-                      onChange={e => setServerUrl(e.target.value)}
-                      required
-                    />
-                    <button
-                      type="button"
-                      className="auth-server-done"
-                      onClick={() => setShowServerInput(false)}
-                    >
-                      Done
-                    </button>
-                  </label>
-                ) : (
-                  <div className="auth-server-bar">
-                    <span className="auth-server-label">
-                      <Globe size={11} />
-                      <span>{formatHost(serverUrl)}</span>
-                    </span>
-                    <button
-                      type="button"
-                      className="auth-server-toggle"
-                      onClick={() => setShowServerInput(true)}
-                    >
-                      Change server
-                    </button>
-                  </div>
-                )}
-
                 {displayError && (
                   <div className="auth-error-banner">
                     <AlertCircle size={13} />
@@ -358,9 +300,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </>
                   ) : (
                     <>
-                      <span>
-                        {authMode === 'login' ? 'Sign in & sync' : 'Create account & sync'}
-                      </span>
+                      <span>{authMode === 'login' ? 'Sign in' : 'Create account'}</span>
                       <ArrowRight size={13} />
                     </>
                   )}
