@@ -50,7 +50,7 @@ export function HostsFooterStrip({
       {hasSites && (
         <div className="guard-strip">
           <div className="guard-strip-left">
-            <ShieldCheck size={13} color="#2dd4a0" />
+            <ShieldCheck size={13} color="var(--mint)" />
             <div className="guard-strip-text">
               <span className="guard-strip-title">
                 {hostsSynced ? 'Tab Guard + OS Hosts Active' : 'Tab Guard Active'}
@@ -108,9 +108,7 @@ export function HostsFooterStrip({
               {recentBlocks.slice(0, 6).map(block => (
                 <div key={block.id} className="list-line">
                   <div className="guard-item-info">
-                    <div style={{ fontSize: 12, fontWeight: 550, color: '#fb7185' }}>
-                      {block.appName}
-                    </div>
+                    <div className="guard-block-app">{block.appName}</div>
                     <div className="guard-item-sub">{block.reason}</div>
                   </div>
                   <span className="guard-item-sub tabular">{formatTimeOfDay(block.timestamp)}</span>

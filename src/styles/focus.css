@@ -1,0 +1,246 @@
+/* ==================== FOCUS RING & METRIC STRIP ==================== */
+.focus-hero {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--inner-light);
+  border-radius: 15px;
+  padding: 16px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 13px;
+}
+
+.focus-hero.running {
+  border-color: var(--mint-border);
+}
+
+.segmented-pill {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+
+.seg-opt {
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: all 0.14s ease;
+}
+
+.seg-opt:hover {
+  color: var(--text-secondary);
+}
+
+.seg-opt.active {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: var(--inner-light);
+}
+
+.ring-box {
+  position: relative;
+  width: 164px;
+  height: 164px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ring-halo {
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(45, 212, 160, 0.18), transparent 68%);
+  pointer-events: none;
+  animation: ringHalo 2.6s ease-in-out infinite;
+}
+
+.ring-svg {
+  transform: rotate(-90deg);
+  width: 164px;
+  height: 164px;
+}
+
+.ring-inner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.ring-time {
+  font-size: 34px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.ring-time.running {
+  color: var(--mint);
+}
+
+.ring-caption {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Unified 4-metric bar with hairline dividers (much cleaner than 4 boxes) */
+.metrics-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--inner-light);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.metric-cell {
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  border-right: 1px solid var(--hairline);
+}
+
+.metric-cell:last-child {
+  border-right: none;
+}
+
+.metric-val {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.metric-lbl {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.ring-progress-circle {
+  transition:
+    stroke-dashoffset 0.35s ease,
+    stroke 0.2s ease;
+}
+
+.focus-preset-row {
+  display: flex;
+  gap: 5px;
+}
+
+.focus-select-full,
+.focus-autolock-row {
+  width: 100%;
+}
+
+.focus-autolock-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.focus-autolock-text {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.focus-controls-row {
+  display: flex;
+  gap: 7px;
+  width: 100%;
+}
+
+.focus-btn-primary {
+  flex: 1;
+  height: 36px;
+}
+
+.focus-btn-action {
+  height: 36px;
+}
+
+.focus-btn-icon {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+
+.week-chart-head {
+  margin-bottom: 10px;
+}
+
+.week-chart-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.week-chart-total {
+  font-size: 11px;
+}
+
+.metric-streak-val {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.metric-val-alert {
+  color: var(--crimson-bright);
+}
+
+.tracked-task-title {
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tracked-task-time {
+  font-size: 11.5px;
+  color: var(--mint);
+  flex-shrink: 0;
+}
+
+.session-empty {
+  padding: 16px 12px;
+}
+
+.session-info {
+  min-width: 0;
+}
+
+.session-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.session-time {
+  font-size: 10.5px;
+}
+
+.session-duration {
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+}

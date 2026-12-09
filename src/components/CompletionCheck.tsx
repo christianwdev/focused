@@ -31,12 +31,8 @@ export function CompletionCheck({
   const isCompact = size === 'compact';
   const ringClass = getRingClass(completing, checked);
 
-  const wrapStyle: React.CSSProperties | undefined = isCompact
-    ? { width: 14, height: 14, marginTop: 0 }
-    : undefined;
-
   return (
-    <div className="check-wrap" style={wrapStyle}>
+    <div className={`check-wrap ${isCompact ? 'check-wrap-compact' : ''}`}>
       <button
         type="button"
         className={`check-ring ${isCompact ? 'queue-check' : ''} ${ringClass}`}

@@ -35,18 +35,18 @@ export function EmergencyOverrideModal({
     <div className="overlay-backdrop" onClick={onClose}>
       <div className="modal-card" onClick={e => e.stopPropagation()}>
         <div className="row-between">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#fb7185' }}>
+          <div className="override-header">
             <AlertTriangle size={16} />
-            <strong style={{ fontSize: 13.5 }}>Break Strict Lockdown?</strong>
+            <strong className="override-title">Break Strict Lockdown?</strong>
           </div>
           <button type="button" className="icon-btn" aria-label="Close modal" onClick={onClose}>
             <X size={14} />
           </button>
         </div>
 
-        <p className="muted" style={{ lineHeight: 1.5 }}>
+        <p className="muted override-copy">
           Wait out the 20s cooldown and type{' '}
-          <strong style={{ color: '#f3f4f6' }}>{OVERRIDE_PHRASE}</strong> to unlock early.
+          <strong className="override-phrase">{OVERRIDE_PHRASE}</strong> to unlock early.
         </p>
 
         <input

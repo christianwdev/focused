@@ -52,7 +52,7 @@ export function PreferencesPanel({
           </div>
 
           <div className="prefs-row prefs-row-stack">
-            <div className="row-between" style={{ width: '100%' }}>
+            <div className="row-between prefs-row-head">
               <span className="prefs-row-title">Window Opacity</span>
               <span className="tabular prefs-opacity-badge">
                 {Math.round(settings.opacity * 100)}%

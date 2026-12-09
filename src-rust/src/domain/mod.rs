@@ -1,3 +1,4 @@
+pub mod commands;
 pub mod guard;
 pub mod invariants;
 pub mod ipc;

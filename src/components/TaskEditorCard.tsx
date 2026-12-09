@@ -1,77 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, Trash2 } from 'lucide-react';
-import type { TaskItem, TaskPatch } from '../../shared/types';
-import { parseTaskNotes, serializeTaskNotes, type SubStep } from '../utils/taskNotes';
+import { Check } from 'lucide-react';
+import type { TaskItem } from '../../shared/types';
+import { useFocused } from '../context/FocusedContext';
+import { useTaskEditorState } from '../hooks/useTaskEditorState';
+import { getTagColor } from '../utils/tags';
+import { EditorFooter } from './checklist/EditorFooter';
 import { EditorPropsBar } from './checklist/EditorPropsBar';
 import { EditorStepsSection } from './checklist/EditorStepsSection';
 import { TagPopover } from './TagPopover';
-
-const NOTES_DEBOUNCE_MS = 360;
-
-interface EditorFooterProps {
-  savedLabel: 'idle' | 'saving' | 'saved';
-  confirmDelete: boolean;
-  onReorder: (dir: 'up' | 'down') => Promise<void>;
-  onRequestDelete: () => void;
-  onConfirmDelete: () => Promise<void>;
-  onDone: () => void;
-}
-
-function EditorFooter({
-  savedLabel,
-  confirmDelete,
-  onReorder,
-  onRequestDelete,
-  onConfirmDelete,
-  onDone,
-}: EditorFooterProps) {
-  return (
-    <div className="editor-footer">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-        <button
-          type="button"
-          className="icon-btn mini-win-btn"
-          onClick={() => onReorder('up')}
-          title="Move task up"
-        >
-          <ArrowUp size={12} />
-        </button>
-
-        <button
-          type="button"
-          className="icon-btn mini-win-btn"
-          onClick={() => onReorder('down')}
-          title="Move task down"
-        >
-          <ArrowDown size={12} />
-        </button>
-
-        {savedLabel === 'saved' && <span className="editor-saved-hint">Saved</span>}
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        {confirmDelete ? (
-          <button type="button" className="btn btn-sm btn-danger" onClick={onConfirmDelete}>
-            Confirm delete
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="icon-btn danger mini-win-btn"
-            onClick={onRequestDelete}
-            title="Delete task"
-          >
-            <Trash2 size={12} />
-          </button>
-        )}
-
-        <button type="button" className="btn btn-sm btn-primary" onClick={onDone}>
-          Done
-        </button>
-      </div>
-    </div>
-  );
-}
 
 interface EditorTitleRowProps {
   completed: boolean;
@@ -96,10 +32,9 @@ function EditorTitleRow({
     <div className="editor-title-row">
       <button
         type="button"
-        className={`check-ring ${completed ? 'checked' : ''}`}
+        className={`check-ring editor-check-ring ${completed ? 'checked' : ''}`}
         onClick={onToggleComplete}
         title={completed ? 'Mark incomplete' : 'Complete task'}
-        style={{ marginTop: 3 }}
       >
         {completed && <Check size={10} strokeWidth={3} />}
       </button>
@@ -124,98 +59,16 @@ function EditorTitleRow({
   );
 }
 
-function useTaskEditorState(task: TaskItem, onUpdate: (patch: TaskPatch) => Promise<void>) {
-  const [title, setTitle] = useState(task.title);
-  const [notesDraft, setNotesDraft] = useState(() => parseTaskNotes(task.notes));
-  const [savedLabel, setSavedLabel] = useState<'idle' | 'saving' | 'saved'>('idle');
-  const saveTimerRef = useRef<number | null>(null);
-
-  useEffect(
-    () => () => {
-      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-    },
-    [],
-  );
-
-  const setBody = (body: string) => setNotesDraft(prev => ({ ...prev, body }));
-  const setSteps = (steps: SubStep[]) => setNotesDraft(prev => ({ ...prev, steps }));
-
-  const persistNotes = (nextBody: string, nextSteps: SubStep[], immediate = false) => {
-    const serialized = serializeTaskNotes(nextBody, nextSteps);
-
-    if (saveTimerRef.current) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-
-    const doSave = () => {
-      onUpdate({ notes: serialized })
-        .then(() => setSavedLabel('saved'))
-        .catch(console.error);
-    };
-
-    setSavedLabel('saving');
-
-    if (immediate) {
-      doSave();
-    } else {
-      saveTimerRef.current = window.setTimeout(doSave, NOTES_DEBOUNCE_MS);
-    }
-  };
-
-  const commitTitle = () => {
-    const trimmed = title.trim();
-
-    if (trimmed && trimmed !== task.title) {
-      setSavedLabel('saving');
-
-      onUpdate({ title: trimmed })
-        .then(() => setSavedLabel('saved'))
-        .catch(console.error);
-    } else if (!trimmed) {
-      setTitle(task.title);
-    }
-  };
-
-  return {
-    title,
-    setTitle,
-    body: notesDraft.body,
-    setBody,
-    steps: notesDraft.steps,
-    setSteps,
-    savedLabel,
-    persistNotes,
-    commitTitle,
-  };
-}
-
 interface TaskEditorCardProps {
   task: TaskItem;
   allTags: string[];
-  getTagColor: (tag: string) => string;
   isRunningThis: boolean;
-  onUpdate: (patch: TaskPatch) => Promise<void>;
-  onDelete: () => Promise<void>;
-  onReorder: (dir: 'up' | 'down') => Promise<void>;
-  onFocus: () => Promise<void>;
-  onPause: () => Promise<void>;
   onClose: () => void;
 }
 
-export function TaskEditorCard({
-  task,
-  allTags,
-  getTagColor,
-  isRunningThis,
-  onUpdate,
-  onDelete,
-  onReorder,
-  onFocus,
-  onPause,
-  onClose,
-}: TaskEditorCardProps) {
-  const editor = useTaskEditorState(task, onUpdate);
+export function TaskEditorCard({ task, allTags, isRunningThis, onClose }: TaskEditorCardProps) {
+  const { actions } = useFocused();
+  const editor = useTaskEditorState(task, patch => actions.updateTask(task.id, patch));
   const [newStepText, setNewStepText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [tagAnchor, setTagAnchor] = useState<DOMRect | null>(null);
@@ -230,12 +83,17 @@ export function TaskEditorCard({
     el.style.height = `${String(Math.max(52, Math.min(220, el.scrollHeight)))}px`;
   }, [editor.body]);
 
+  const handleDelete = async () => {
+    onClose();
+    await actions.deleteTask(task.id);
+  };
+
   return (
     <div className="task-editor-card">
       <EditorTitleRow
         completed={task.completed}
         title={editor.title}
-        onToggleComplete={() => onUpdate({ completed: !task.completed })}
+        onToggleComplete={() => actions.updateTask(task.id, { completed: !task.completed })}
         onChangeTitle={editor.setTitle}
         onBlur={editor.commitTitle}
         onEnter={() => {
@@ -253,9 +111,9 @@ export function TaskEditorCard({
         getTagColor={getTagColor}
         isRunningThis={isRunningThis}
         onToggleTagPicker={rect => setTagAnchor(cur => (cur ? null : rect))}
-        onUpdate={onUpdate}
-        onFocus={onFocus}
-        onPause={onPause}
+        onUpdate={patch => actions.updateTask(task.id, patch)}
+        onFocus={() => actions.startTimer(task.id)}
+        onPause={actions.pauseTimer}
       />
 
       {tagAnchor && (
@@ -265,7 +123,7 @@ export function TaskEditorCard({
           allTags={allTags}
           getTagColor={getTagColor}
           onSelect={tag => {
-            onUpdate({ tag }).catch(console.error);
+            actions.updateTask(task.id, { tag }).catch(console.error);
             setTagAnchor(null);
           }}
           onClose={() => setTagAnchor(null)}
@@ -315,9 +173,9 @@ export function TaskEditorCard({
       <EditorFooter
         savedLabel={editor.savedLabel}
         confirmDelete={confirmDelete}
-        onReorder={onReorder}
+        onReorder={dir => actions.reorderTask(task.id, dir)}
         onRequestDelete={() => setConfirmDelete(true)}
-        onConfirmDelete={onDelete}
+        onConfirmDelete={handleDelete}
         onDone={() => {
           editor.commitTitle();
           editor.persistNotes(editor.body, editor.steps, true);

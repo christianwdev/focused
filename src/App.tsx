@@ -4,6 +4,7 @@ import { getFocusedApi } from './bridge/focusedApi';
 import { CompactChecklist } from './components/CompactChecklist';
 import { FullHudShell } from './components/shell/FullHudShell';
 import type { NavTab } from './components/shell/NavBar';
+import { FocusedProvider } from './context/FocusedContext';
 import { useCloudSync } from './hooks/useCloudSync';
 import { type ToastMessage, useFocusedActions } from './hooks/useFocusedActions';
 import { useWindowMorph } from './hooks/useWindowMorph';
@@ -84,7 +85,7 @@ export function App() {
 
   if (!state) {
     return (
-      <div className="app-shell" style={{ alignItems: 'center', justifyContent: 'center' }}>
+      <div className="app-shell app-shell-centered">
         <span className="muted">Loading Focused...</span>
       </div>
     );
@@ -98,43 +99,39 @@ export function App() {
   const isCompact =
     (state.settings.viewMode && state.settings.viewMode !== 'full') || state.settings.compactMode;
 
-  if (isCompact && !morph) {
-    return (
-      <CompactChecklist
-        state={state}
-        onExpand={currentCardH => handleSetViewMode('full', currentCardH)}
-        onSetMiniExpanded={handleSetMiniExpanded}
-        onToggleTimer={handleToggleTimer}
-        onFocusTask={actions.startTimer}
-        onCompleteTask={taskId => actions.updateTask(taskId, { completed: true })}
-        onTogglePin={() => actions.updateSettings({ alwaysOnTop: !state.settings.alwaysOnTop })}
-        onHideToTray={actions.minimizeToTray}
-      />
-    );
-  }
-
   return (
-    <FullHudShell
-      state={state}
-      openTasks={openTasks}
-      actions={actions}
-      tab={tab}
-      settingsTab={settingsTab}
-      focusMenuOpen={focusMenuOpen}
-      toast={toast}
-      morph={morph}
-      syncConfig={syncConfig}
-      syncStatus={syncStatus}
-      syncError={syncError}
-      setTab={setTab}
-      setSettingsTab={setSettingsTab}
-      setFocusMenuOpen={setFocusMenuOpen}
-      setToast={setToast}
-      onToggleTimer={handleToggleTimer}
-      onSetViewMode={handleSetViewMode}
-      onAuth={handleAuth}
-      onSyncNow={handleSyncNow}
-      onSignOut={handleSignOut}
-    />
+    <FocusedProvider
+      value={{
+        state,
+        openTasks,
+        actions,
+        toast,
+        clearToast: () => setToast(null),
+        showError: text => setToast({ kind: 'error', text }),
+        syncConfig,
+        syncStatus,
+        syncError,
+        onAuth: handleAuth,
+        onSyncNow: handleSyncNow,
+        onSignOut: handleSignOut,
+        onToggleTimer: handleToggleTimer,
+        onSetViewMode: handleSetViewMode,
+        onSetMiniExpanded: handleSetMiniExpanded,
+      }}
+    >
+      {isCompact && !morph ? (
+        <CompactChecklist />
+      ) : (
+        <FullHudShell
+          tab={tab}
+          settingsTab={settingsTab}
+          focusMenuOpen={focusMenuOpen}
+          morph={morph}
+          setTab={setTab}
+          setSettingsTab={setSettingsTab}
+          setFocusMenuOpen={setFocusMenuOpen}
+        />
+      )}
+    </FocusedProvider>
   );
 }

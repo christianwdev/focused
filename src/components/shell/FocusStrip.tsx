@@ -76,12 +76,12 @@ export function FocusStrip({
           </div>
           <div className="focus-strip-meta">
             {activeTask?.tag && (
-              <span className="project-dot-label" style={{ fontSize: 10.5 }}>
+              <span className="project-dot-label focus-strip-tag">
                 <span className="p-dot" style={{ background: getTagColor(activeTask.tag) }} />
                 {activeTask.tag}
               </span>
             )}
-            <span className="tabular" style={{ fontSize: 10.5 }}>
+            <span className="tabular focus-strip-goal">
               {formatDurationCompact(workedSecondsToday)} / {goalHours}h today
             </span>
           </div>
@@ -97,7 +97,7 @@ export function FocusStrip({
             onClick={onToggleTimer}
             title={running ? 'Pause timer' : 'Start working'}
           >
-            {running ? <Pause size={12} /> : <Play size={12} style={{ marginLeft: 1 }} />}
+            {running ? <Pause size={12} /> : <Play size={12} className="icon-play-nudge" />}
           </button>
         </div>
 
@@ -128,18 +128,8 @@ export function FocusStrip({
                 }}
               >
                 <span className="p-dot" style={{ background: dotColor }} />
-                <span
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}
-                >
-                  {task.title}
-                </span>
-                {isCurrent && <Check size={11} color="#2dd4a0" />}
+                <span className="focus-switcher-title">{task.title}</span>
+                {isCurrent && <Check size={11} color="var(--mint)" />}
               </button>
             );
           })}

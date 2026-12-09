@@ -1,0 +1,434 @@
+/* ==================== SHARED-ELEMENT CORNER MORPH (ZERO SQUASH) ==================== */
+.hud-root-stage,
+.hud-root-card,
+.hud-root-layer {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.morph-stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.morph-stage.corner-top-left {
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+.morph-stage.corner-top-right {
+  justify-content: flex-start;
+  align-items: flex-end;
+}
+
+.morph-stage.corner-bottom-left {
+  justify-content: flex-end;
+  align-items: flex-start;
+}
+
+.morph-stage.corner-bottom-right {
+  justify-content: flex-end;
+  align-items: flex-end;
+}
+
+.morph-card {
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  box-shadow: none;
+  will-change: width, height, margin;
+}
+
+.morph-card.compact-geom {
+  background: #101218;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: var(--inner-light);
+}
+
+.morph-card.focus-mode {
+  border-color: var(--mint-border);
+}
+
+.morph-card.lockdown-mode {
+  border-color: var(--crimson-border);
+}
+
+.morph-card.is-animating {
+  transition:
+    width 0.255s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.255s cubic-bezier(0.22, 1, 0.36, 1),
+    margin 0.255s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.255s ease,
+    background 0.255s ease;
+}
+
+.morph-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: opacity, transform;
+}
+
+.morph-stage.corner-top-right .morph-layer,
+.morph-stage.corner-bottom-right .morph-layer {
+  left: auto;
+  right: 0;
+}
+
+.morph-full-layer {
+  transition:
+    opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.morph-full-layer.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: 0.04s, 0s;
+}
+
+.morph-full-layer.is-hidden.from-top {
+  opacity: 0;
+  transform: translateY(-28px);
+}
+
+.morph-full-layer.is-hidden.from-bottom {
+  opacity: 0;
+  transform: translateY(18px);
+}
+
+.morph-mini-layer {
+  transition:
+    opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.morph-mini-layer.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: 0.06s, 0.02s;
+}
+
+.morph-mini-layer.is-hidden.from-top {
+  opacity: 0;
+  transform: translateY(22px);
+}
+
+.morph-mini-layer.is-hidden.from-bottom {
+  opacity: 0;
+  transform: translateY(-16px);
+}
+
+/* ==================== COHESIVE COMPACT HUD CARD ==================== */
+.hud-mini-frame {
+  height: 100%;
+  width: 100%;
+  padding: 4px;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+.hud-mini-card {
+  height: auto;
+  max-height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 13px;
+  background: #101218;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: var(--inner-light);
+  overflow: hidden;
+  transition: border-color 0.2s ease;
+}
+
+.hud-mini-card.focus-mode {
+  border-color: var(--mint-border);
+}
+
+.hud-mini-card.lockdown-mode {
+  border-color: var(--crimson-border);
+}
+
+.mini-hero {
+  height: 54px;
+  padding: 0 9px 0 11px;
+  background: linear-gradient(180deg, #161922, #11131a);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.hud-mini-card.focus-mode .mini-hero {
+  background: linear-gradient(90deg, rgba(45, 212, 160, 0.08), #12151d 55%);
+}
+
+.hud-mini-card.lockdown-mode .mini-hero {
+  background: linear-gradient(90deg, rgba(244, 63, 94, 0.1), #12151d 55%);
+}
+
+.mini-hero.completing .task-name-wrap::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 52%;
+  height: 1.5px;
+  border-radius: 99px;
+  background: var(--mint);
+  transform-origin: left center;
+  animation: strikeSweep 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.mini-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mini-hero-text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mini-hero-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mini-hero-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mini-hero-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.mini-hover-win {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition:
+    max-width 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.15s ease;
+}
+
+.hud-mini-card:hover .mini-hover-win {
+  max-width: 72px;
+  opacity: 1;
+}
+
+.mini-win-btn {
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+}
+
+.mini-hero-clock {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+
+.mini-hero-clock.running {
+  color: var(--mint);
+}
+
+.mini-collapse-btn {
+  height: 23px;
+  padding: 0 5px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.mini-collapse-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text);
+}
+
+.mini-chevron {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mini-collapse-btn.open .mini-chevron {
+  transform: rotate(180deg);
+}
+
+/* Clean Unified 120fps Collapsible Scrollable Drawer */
+.mini-drawer-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.16s ease;
+}
+
+.mini-drawer-wrap.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.mini-drawer-inner {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.mini-drawer {
+  max-height: 156px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  background: #0c0e13;
+  border-top: 1px solid var(--hairline);
+}
+
+.mini-queue-row {
+  padding: 6px 11px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    opacity 0.18s ease,
+    background 0.14s ease;
+}
+
+.mini-queue-row.fade-tier-0 {
+  opacity: 0.9;
+}
+
+.mini-queue-row.fade-tier-1 {
+  opacity: 0.78;
+}
+
+.mini-queue-row.fade-tier-2 {
+  opacity: 0.68;
+}
+
+.mini-drawer:hover .mini-queue-row {
+  opacity: 0.82;
+}
+
+.mini-queue-row:hover {
+  opacity: 1 !important;
+  background: var(--surface-hover);
+}
+
+.mini-queue-row.completing {
+  opacity: 1 !important;
+  pointer-events: none;
+  animation:
+    rowFlash 0.34s ease-out,
+    rowCompleteOut 0.52s cubic-bezier(0.32, 0, 0.2, 1) forwards;
+}
+
+.mini-queue-row.completing .task-name-wrap::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 52%;
+  height: 1.5px;
+  border-radius: 99px;
+  background: var(--mint);
+  transform-origin: left center;
+  animation: strikeSweep 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.queue-check {
+  width: 14px;
+  height: 14px;
+  border-width: 1.4px;
+}
+
+.mini-queue-title {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mini-queue-row:hover .mini-queue-title {
+  color: var(--text);
+}
+
+.mini-check-slot {
+  display: flex;
+  align-items: center;
+}
+
+.mini-tag-label {
+  font-size: 10px;
+}
+
+.mini-lock-badge {
+  color: var(--crimson-bright);
+  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.mini-play-btn {
+  width: 25px;
+  height: 25px;
+}
+
+.morph-mini-hero {
+  width: 334px;
+}
+
+.morph-check-wrap {
+  margin-top: 0;
+}

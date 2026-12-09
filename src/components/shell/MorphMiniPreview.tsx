@@ -1,7 +1,8 @@
 import { ChevronDown, Pause, Play } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
 import { formatClock } from '../../utils/format';
-import { getTagColor } from '../../utils/tags';
+import { getMiniProgressColor } from '../../utils/tasks';
+import { MiniHeroTaskInfo } from '../compact/MiniHeroBar';
 
 interface MorphMiniPreviewProps {
   activeTask: TaskItem | null;
@@ -12,14 +13,6 @@ interface MorphMiniPreviewProps {
   progressPct: number;
   visible: boolean;
   fromBottom: boolean;
-}
-
-function getBarColor(locked: boolean, running: boolean): string {
-  if (locked) return '#f43f5e';
-
-  if (running) return '#2dd4a0';
-
-  return 'rgba(255,255,255,0.24)';
 }
 
 export function MorphMiniPreview({
@@ -38,28 +31,15 @@ export function MorphMiniPreview({
 
   return (
     <div className={layerClass}>
-      <div className="mini-hero" style={{ width: 334 }}>
+      <div className="mini-hero morph-mini-hero">
         <div className="mini-hero-left">
           {activeTask && (
-            <div className="check-wrap" style={{ marginTop: 0 }}>
+            <div className="check-wrap morph-check-wrap">
               <span className="check-ring" />
             </div>
           )}
-          <div className="mini-hero-text">
-            <div className="mini-hero-title">
-              <span className="task-name-wrap">
-                {activeTask ? activeTask.title : 'All tasks complete'}
-              </span>
-            </div>
-            <div className="mini-hero-sub">
-              {activeTask?.tag && (
-                <span className="project-dot-label" style={{ fontSize: 10 }}>
-                  <span className="p-dot" style={{ background: getTagColor(activeTask.tag) }} />
-                  {activeTask.tag}
-                </span>
-              )}
-            </div>
-          </div>
+
+          <MiniHeroTaskInfo activeTask={activeTask} locked={false} />
         </div>
 
         <div className="mini-hero-right">
@@ -67,11 +47,8 @@ export function MorphMiniPreview({
           <span className={`tabular mini-hero-clock ${running ? 'running' : ''}`}>
             {formatClock(ribbonClock)}
           </span>
-          <span
-            className={`strip-play ${running ? 'running' : ''}`}
-            style={{ width: 25, height: 25 }}
-          >
-            {running ? <Pause size={11} /> : <Play size={11} style={{ marginLeft: 1 }} />}
+          <span className={`strip-play mini-play-btn ${running ? 'running' : ''}`}>
+            {running ? <Pause size={11} /> : <Play size={11} className="icon-play-nudge" />}
           </span>
           {upNextCount > 0 && (
             <span className="mini-collapse-btn">
@@ -86,7 +63,7 @@ export function MorphMiniPreview({
             className="razor-progress-fill"
             style={{
               width: `${String(progressPct)}%`,
-              background: getBarColor(locked, running),
+              background: getMiniProgressColor(locked, running),
             }}
           />
         </div>

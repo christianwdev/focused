@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import * as fc from 'fast-check';
-import { parseTaskNotes, serializeTaskNotes, type SubStep } from './taskNotes';
+import { getSubstepKeys, parseTaskNotes, serializeTaskNotes, type SubStep } from './taskNotes';
 
 describe('taskNotes', () => {
   it('parses mixed notes body and markdown checkboxes with CRLF and dashes', () => {
@@ -51,5 +51,15 @@ describe('taskNotes', () => {
         },
       ),
     );
+  });
+
+  it('generates stable unique substep keys even for duplicate labels', () => {
+    expect(
+      getSubstepKeys([
+        { text: 'Review', done: false },
+        { text: 'Ship', done: true },
+        { text: 'Review', done: false },
+      ]),
+    ).toEqual(['Review#1', 'Ship#1', 'Review#2']);
   });
 });

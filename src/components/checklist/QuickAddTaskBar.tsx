@@ -97,7 +97,7 @@ export function QuickAddTaskBar({
     <div className="command-add-wrap">
       <form className="command-add" onSubmit={handleSubmit}>
         <div className="command-add-row">
-          <Plus size={14} color="#555b68" />
+          <Plus size={14} color="var(--text-muted)" />
           <input
             ref={inputRef}
             className="command-input"

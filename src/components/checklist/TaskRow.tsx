@@ -9,10 +9,16 @@ import {
   Repeat,
   Star,
 } from 'lucide-react';
-import type { TaskItem, TaskPatch } from '../../../shared/types';
+import type { TaskItem } from '../../../shared/types';
+import { useFocused } from '../../context/FocusedContext';
 import { formatDurationCompact } from '../../utils/format';
 import { getTagColor } from '../../utils/tags';
-import { getSubstepKeys, parseTaskNotes, type SubStep } from '../../utils/taskNotes';
+import {
+  getSubstepKeys,
+  parseTaskNotes,
+  serializeTaskNotes,
+  type SubStep,
+} from '../../utils/taskNotes';
 import { CompletionCheck } from '../CompletionCheck';
 import { TaskRowActions } from './TaskRowActions';
 
@@ -127,53 +133,41 @@ function TaskMetaRow({
   );
 }
 
-interface TaskRowProps {
-  task: TaskItem;
+interface TaskRowFlags {
   isCompleting: boolean;
   isActiveTask: boolean;
   isRunningThis: boolean;
   isPickingTag: boolean;
   substepsCollapsed: boolean;
   confirmingDelete: boolean;
-  elapsedSeconds: number;
+}
+
+interface TaskRowProps {
+  task: TaskItem;
+  flags: TaskRowFlags;
   setRowRef: (el: HTMLDivElement | null) => void;
   onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
   onToggleComplete: () => void;
   onEditClick: () => void;
   onOpenTagPicker: (e: React.MouseEvent<HTMLButtonElement>) => void;
   onToggleSubstepsCollapsed: () => void;
-  onToggleSubstep: (stepIndex: number) => Promise<void>;
-  onUpdateTask: (patch: TaskPatch) => Promise<void>;
-  onFocusTask: () => Promise<void>;
-  onPauseTimer: () => Promise<void>;
   onArmDelete: () => void;
   onConfirmDelete: () => Promise<void>;
-  onDeleteCompleted: () => Promise<void>;
 }
 
 export function TaskRow({
   task,
-  isCompleting,
-  isActiveTask,
-  isRunningThis,
-  isPickingTag,
-  substepsCollapsed,
-  confirmingDelete,
-  elapsedSeconds,
+  flags,
   setRowRef,
   onPointerDown,
   onToggleComplete,
   onEditClick,
   onOpenTagPicker,
   onToggleSubstepsCollapsed,
-  onToggleSubstep,
-  onUpdateTask,
-  onFocusTask,
-  onPauseTimer,
   onArmDelete,
   onConfirmDelete,
-  onDeleteCompleted,
 }: TaskRowProps) {
+  const { state, actions } = useFocused();
   const parsedNotes = parseTaskNotes(task.notes);
   const firstNoteLine = parsedNotes.body.split(/\r?\n/).find(l => l.trim()) ?? '';
   const doneStepsCount = parsedNotes.steps.filter(s => s.done).length;
@@ -181,13 +175,21 @@ export function TaskRow({
 
   const rowClass = [
     'task-row-item',
-    isActiveTask ? 'active-focus' : '',
+    flags.isActiveTask ? 'active-focus' : '',
     task.completed ? 'done' : '',
-    isCompleting ? 'completing' : '',
-    isPickingTag ? 'expanded' : '',
+    flags.isCompleting ? 'completing' : '',
+    flags.isPickingTag ? 'expanded' : '',
   ]
     .filter(Boolean)
     .join(' ');
+
+  const handleToggleSubstep = async (stepIdx: number) => {
+    const nextSteps = parsedNotes.steps.map((s, idx) =>
+      idx === stepIdx ? { ...s, done: !s.done } : s,
+    );
+
+    await actions.updateTask(task.id, { notes: serializeTaskNotes(parsedNotes.body, nextSteps) });
+  };
 
   return (
     <div ref={setRowRef} onPointerDown={onPointerDown} className={rowClass}>
@@ -200,7 +202,7 @@ export function TaskRow({
 
         <CompletionCheck
           checked={task.completed}
-          completing={isCompleting}
+          completing={flags.isCompleting}
           title={task.completed ? 'Mark incomplete' : 'Complete'}
           onClick={onToggleComplete}
         />
@@ -225,7 +227,7 @@ export function TaskRow({
             task={task}
             doneStepsCount={doneStepsCount}
             totalStepsCount={totalStepsCount}
-            substepsCollapsed={substepsCollapsed}
+            substepsCollapsed={flags.substepsCollapsed}
             onOpenTagPicker={onOpenTagPicker}
             onToggleSubstepsCollapsed={onToggleSubstepsCollapsed}
           />
@@ -233,21 +235,21 @@ export function TaskRow({
 
         <TaskRowActions
           task={task}
-          isActiveTask={isActiveTask}
-          isRunningThis={isRunningThis}
-          elapsedSeconds={elapsedSeconds}
-          confirmingDelete={confirmingDelete}
-          onFocusTask={onFocusTask}
-          onPauseTimer={onPauseTimer}
-          onTogglePin={() => onUpdateTask({ pinned: !task.pinned })}
+          isActiveTask={flags.isActiveTask}
+          isRunningThis={flags.isRunningThis}
+          elapsedSeconds={state.timer.elapsedSeconds}
+          confirmingDelete={flags.confirmingDelete}
+          onFocusTask={() => actions.startTimer(task.id)}
+          onPauseTimer={actions.pauseTimer}
+          onTogglePin={() => actions.updateTask(task.id, { pinned: !task.pinned })}
           onArmDelete={onArmDelete}
           onConfirmDelete={onConfirmDelete}
-          onDeleteCompleted={onDeleteCompleted}
+          onDeleteCompleted={() => actions.deleteTask(task.id)}
         />
       </div>
 
-      {totalStepsCount > 0 && !task.completed && !substepsCollapsed && (
-        <TaskSubstepsTree steps={parsedNotes.steps} onToggleStep={onToggleSubstep} />
+      {totalStepsCount > 0 && !task.completed && !flags.substepsCollapsed && (
+        <TaskSubstepsTree steps={parsedNotes.steps} onToggleStep={handleToggleSubstep} />
       )}
     </div>
   );

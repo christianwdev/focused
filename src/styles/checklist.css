@@ -1,0 +1,505 @@
+/* ==================== CHECKLIST (THINGS / LINEAR STYLE) ==================== */
+.command-add-wrap {
+  position: relative;
+}
+
+.command-add {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--inner-light);
+  border-radius: var(--radius-md);
+  padding: 5px 6px 5px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.15s ease;
+}
+
+.command-add:focus-within {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.pending-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 550;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  flex-shrink: 0;
+  animation: rowEnter 0.15s ease;
+}
+
+.pending-tag-x {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary);
+  margin-left: 1px;
+}
+
+.pending-tag-x:hover {
+  color: var(--text);
+}
+
+.ac-popover {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 5px);
+  z-index: 40;
+  background: #141720;
+  border: 1px solid var(--border-strong);
+  box-shadow:
+    var(--inner-light),
+    0 14px 32px rgba(0, 0, 0, 0.55);
+  border-radius: 10px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: drawerReveal 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ac-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 2px 7px 4px;
+}
+
+.project-tag-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  padding: 1px 6px;
+  margin-left: -6px;
+  border-radius: 99px;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.project-tag-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+}
+
+.add-tag-ghost {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  padding: 1px 6px;
+  margin-left: -6px;
+  border-radius: 99px;
+  opacity: 0;
+  transition:
+    opacity 0.14s ease,
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.task-row-item:hover .add-tag-ghost,
+.task-row-item.expanded .add-tag-ghost {
+  opacity: 1;
+}
+
+.add-tag-ghost:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+}
+
+.floating-tag-dropdown {
+  position: fixed;
+  z-index: 90;
+  background: #141720;
+  border: 1px solid var(--border-strong);
+  box-shadow:
+    var(--inner-light),
+    0 16px 36px rgba(0, 0, 0, 0.62);
+  border-radius: 10px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  animation: drawerReveal 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.picker-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 5px 5px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.picker-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.picker-input::placeholder {
+  color: var(--text-muted);
+}
+
+.picker-clear-btn {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+
+.picker-clear-btn:hover {
+  color: var(--crimson-bright);
+  background: var(--crimson-soft);
+}
+
+.picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.picker-option {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: left;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.picker-option:hover,
+.picker-option.selected {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+
+.command-add-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.command-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 12.5px;
+  color: var(--text);
+  padding: 3px 0;
+}
+
+.command-input::placeholder {
+  color: var(--text-muted);
+}
+
+.command-submit {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ivory);
+  color: var(--ivory-text);
+  transition:
+    opacity 0.14s ease,
+    transform 0.1s ease;
+}
+
+.command-submit:disabled {
+  opacity: 0.2;
+  cursor: default;
+}
+
+.project-filter-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.task-row-item {
+  padding: 10px 11px;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition:
+    background 0.16s ease,
+    opacity 0.22s ease;
+  position: relative;
+  animation: rowEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.task-row-item:last-child {
+  border-bottom: none;
+}
+
+.task-row-item:hover {
+  background: var(--surface-hover);
+}
+
+.task-row-item.active-focus {
+  background: linear-gradient(90deg, rgba(45, 212, 160, 0.065), transparent 55%);
+}
+
+.task-row-item.active-focus::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2.5px;
+  border-radius: 0 2px 2px 0;
+  background: var(--mint);
+}
+
+.task-row-item.done {
+  opacity: 0.52;
+}
+
+.task-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.task-row-item.completing {
+  overflow: hidden;
+  pointer-events: none;
+  animation:
+    rowFlash 0.36s ease-out,
+    rowCompleteOut 0.56s cubic-bezier(0.32, 0, 0.2, 1) forwards;
+}
+
+.task-row-item.completing .task-name {
+  color: var(--text-secondary);
+  transition: color 0.22s ease;
+}
+
+.task-name-wrap {
+  position: relative;
+  display: inline;
+}
+
+.task-row-item.completing .task-name-wrap::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 52%;
+  height: 1.5px;
+  border-radius: 99px;
+  background: var(--mint);
+  transform-origin: left center;
+  animation: strikeSweep 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.check-wrap {
+  position: relative;
+  width: 17px;
+  height: 17px;
+  margin-top: 1.5px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.check-ring {
+  width: 17px;
+  height: 17px;
+  border-radius: 99px;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: transparent;
+  position: relative;
+  z-index: 2;
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease,
+    transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.check-ring:hover {
+  border-color: var(--mint);
+  background: rgba(45, 212, 160, 0.1);
+  transform: scale(1.1);
+}
+
+.check-ring:active {
+  transform: scale(0.88);
+}
+
+.check-ring.checked {
+  background: var(--ivory);
+  border-color: var(--ivory);
+  color: var(--ivory-text);
+}
+
+.check-ring.completing {
+  background: var(--mint);
+  border-color: var(--mint);
+  color: #032217;
+  box-shadow: 0 0 12px rgba(45, 212, 160, 0.45);
+  animation: checkPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.check-ring.completing svg path,
+.check-ring.completing svg polyline,
+.check-ring.checked svg path,
+.check-ring.checked svg polyline {
+  stroke-dasharray: 24;
+  animation: checkDraw 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.check-ripple {
+  position: absolute;
+  inset: 0;
+  border-radius: 99px;
+  border: 1.5px solid var(--mint);
+  pointer-events: none;
+  animation: checkRipple 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.check-spark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  margin-top: -1.5px;
+  border-radius: 99px;
+  background: var(--mint);
+  pointer-events: none;
+  animation: sparkBurst 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.completed-bump {
+  animation: badgeBump 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.task-text-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.task-name {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 480;
+  color: var(--text);
+  word-break: break-word;
+  cursor: pointer;
+}
+
+.task-row-item.done .task-name {
+  text-decoration: line-through;
+  color: var(--text-secondary);
+}
+
+.task-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.project-dot-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.p-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  flex-shrink: 0;
+}
+
+.task-duration {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.star-mark {
+  color: var(--amber);
+  display: inline-flex;
+  align-items: center;
+}
+
+.check-wrap-compact {
+  width: 14px;
+  height: 14px;
+  margin-top: 0;
+}
+
+.drag-grip-floating {
+  opacity: 1;
+  margin-left: 0;
+}
+
+.check-ring-flush {
+  margin-top: 0;
+}
+
+.floating-drag-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.floating-drag-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.floating-drag-tag {
+  font-size: 10.5px;
+  margin-top: 2px;
+}
+
+.completed-accordion-list {
+  margin-top: 6px;
+}
+
+.star-btn-pinned {
+  color: var(--amber);
+}

@@ -1,7 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
-import './styles.css';
+import './styles/index.css';
 
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -17,14 +17,9 @@ class ErrorBoundary extends React.Component<
   render() {
     if (this.state.error) {
       return (
-        <div
-          className="app-shell"
-          style={{ alignItems: 'center', justifyContent: 'center', padding: 16, gap: 8 }}
-        >
-          <div style={{ fontSize: 12, color: '#fb7185' }}>Focused recovered from a UI error</div>
-          <div style={{ fontSize: 11, color: '#8e96a6', textAlign: 'center' }}>
-            {this.state.error}
-          </div>
+        <div className="app-shell error-boundary-shell">
+          <div className="error-boundary-title">Focused recovered from a UI error</div>
+          <div className="error-boundary-msg">{this.state.error}</div>
           <button
             type="button"
             className="btn btn-ghost btn-sm"

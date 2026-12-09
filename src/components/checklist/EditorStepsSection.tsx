@@ -58,7 +58,7 @@ export function EditorStepsSection({
       ))}
 
       <form className="substep-add-form" onSubmit={onAddStep}>
-        <Plus size={12} color="#555b68" />
+        <Plus size={12} color="var(--text-muted)" />
         <input
           className="substep-add-input"
           aria-label="Add a sub-step"

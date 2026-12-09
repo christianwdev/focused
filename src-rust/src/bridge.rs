@@ -1,0 +1,312 @@
+use crate::store;
+use crate::tray::TrayController;
+use crate::win32;
+use crate::window::WindowGeometry;
+use crate::{lock_state, UserEvent};
+use chrono::Utc;
+use focused::domain::guard::is_strict_lock;
+use focused::domain::ipc::{
+    dispatch_domain_command, HostsSyncMode, IpcCommand, IpcEnvelope, SideEffect,
+};
+use focused::domain::models::AppState;
+use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
+use tao::event_loop::{ControlFlow, EventLoopProxy};
+use tao::window::Window;
+use windows_sys::Win32::Foundation::HWND;
+use wry::{http::Response, WebView, WebViewBuilder};
+
+include!(concat!(env!("OUT_DIR"), "/embedded_assets.rs"));
+
+const INIT_SCRIPT: &str = r#"
+(function () {
+  let nextId = 1;
+  const pending = new Map();
+  const listeners = new Set();
+
+  window.__lockinResolve = function (id, payload) {
+    const entry = pending.get(id);
+    if (!entry) return;
+    pending.delete(id);
+    entry.resolve(payload);
+  };
+
+  window.__lockinPushState = function (state) {
+    for (const cb of listeners) {
+      try { cb(state); } catch (e) {}
+    }
+  };
+
+  function call(method, args) {
+    return new Promise((resolve) => {
+      const id = nextId++;
+      pending.set(id, { resolve });
+      window.ipc.postMessage(JSON.stringify({ id, method, args: args ?? {} }));
+    });
+  }
+
+  // Native Win32 frameless dragging on titlebar & compact pill
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    const target = e.target;
+    if (!target || typeof target.closest !== 'function') return;
+    if (target.closest('button, input, select, textarea, a, [data-no-drag]')) return;
+    if (target.closest('.titlebar, .mini-hero')) {
+      e.preventDefault();
+      window.ipc.postMessage(JSON.stringify({ id: 0, method: 'window:drag', args: {} }));
+    }
+  }, true);
+
+  window.lockin = {
+    getState: () => call('state:get'),
+    onStateUpdate: (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    addTask: (payload) => call('tasks:add', payload),
+    updateTask: (id, patch) => call('tasks:update', { id, patch }),
+    deleteTask: (id) => call('tasks:delete', { id }),
+    reorderTask: (id, direction) => call('tasks:reorder', { id, direction }),
+    reorderTasksList: (orderedIds) => call('tasks:reorder-list', { orderedIds }),
+
+    startTimer: (payload) => call('timer:start', payload || {}),
+    pauseTimer: () => call('timer:pause'),
+    stopAndLogTimer: () => call('timer:stop-and-log'),
+    resetTimer: () => call('timer:reset'),
+    setTimerConfig: (patch) => call('timer:config', patch),
+
+    getRunningApps: () => call('guard:running-apps'),
+    addGuardedApp: (payload) => call('guard:add', payload),
+    updateGuardedApp: (id, patch) => call('guard:update', { id, patch }),
+    deleteGuardedApp: (id) => call('guard:delete', { id }),
+
+    addGuardedSite: (payload) => call('sites:add', payload),
+    updateGuardedSite: (id, patch) => call('sites:update', { id, patch }),
+    deleteGuardedSite: (id) => call('sites:delete', { id }),
+    syncHostsBlock: (mode) => call('sites:sync-hosts', { mode }),
+
+    startLockdown: (payload) => call('guard:start-lockdown', payload),
+    stopLockdown: (payload) => call('guard:stop-lockdown', payload || {}),
+
+    updateSettings: (patch) => call('settings:update', patch),
+    setViewMode: (mode) => call('window:set-view-mode', { mode }),
+    setMiniExpanded: (expanded) => call('window:set-mini-expanded', { expanded: Boolean(expanded) }),
+    minimizeToTray: () => call('window:hide-to-tray'),
+    quitApp: (force) => call('app:quit', { force: Boolean(force) }),
+    openDataFolder: () => call('app:open-data-folder'),
+    getSyncConfig: () => call('sync:get-config'),
+    setSyncConfig: (config) => call('sync:set-config', { config }),
+    applySyncedState: (state) => call('state:apply-sync', { state }),
+  };
+})();
+"#;
+
+pub fn build_webview(window: &Window, proxy: EventLoopProxy<UserEvent>) -> WebView {
+    WebViewBuilder::new()
+        .with_transparent(true)
+        .with_initialization_script(INIT_SCRIPT)
+        .with_custom_protocol("focused".into(), move |_id, request| {
+            let path = request.uri().path().trim_start_matches('/');
+            let file_path = if path.is_empty() { "index.html" } else { path };
+            let builder = Response::builder();
+            let resp = if let Some((bytes, mime)) = get_asset(file_path) {
+                builder
+                    .header("Content-Type", mime)
+                    .body(bytes.to_vec().into())
+            } else {
+                builder.status(404).body(Vec::<u8>::new().into())
+            };
+            resp.unwrap_or_else(|_| Response::new(Vec::<u8>::new().into()))
+        })
+        .with_ipc_handler(move |req| {
+            let _ = proxy.send_event(UserEvent::Ipc(req.body().to_string()));
+        })
+        .with_url("http://focused.localhost/index.html")
+        .build(window)
+        .expect("build webview")
+}
+
+pub fn push_state_json_to_webview(webview: &WebView, json_str: &str) {
+    let js = format!("window.__lockinPushState && window.__lockinPushState({json_str});");
+    let _ = webview.evaluate_script(&js);
+}
+
+pub fn resolve_ipc(webview: &WebView, id: u64, payload: &Value) {
+    if id == 0 {
+        return;
+    }
+    if let Ok(json_str) = serde_json::to_string(payload) {
+        let js = format!("window.__lockinResolve && window.__lockinResolve({id}, {json_str});");
+        let _ = webview.evaluate_script(&js);
+    }
+}
+
+pub struct ShellContext<'a> {
+    pub state: &'a Arc<Mutex<AppState>>,
+    pub window: &'a Window,
+    pub hwnd: HWND,
+    pub webview: &'a WebView,
+    pub tray_ctrl: &'a mut TrayController,
+    pub geometry: &'a mut WindowGeometry,
+    pub proxy: &'a EventLoopProxy<UserEvent>,
+    pub control_flow: &'a mut ControlFlow,
+}
+
+pub fn handle_ipc_message(raw: &str, ctx: &mut ShellContext<'_>) {
+    let envelope = match serde_json::from_str::<IpcEnvelope>(raw) {
+        Ok(env) => env,
+        Err(err) => {
+            store::log_error("ipc:deserialize", &err);
+            return;
+        }
+    };
+
+    match envelope.command {
+        IpcCommand::WindowDrag => {
+            if ctx.window.drag_window().is_err() {
+                win32::start_window_drag(ctx.hwnd);
+            }
+        }
+
+        IpcCommand::GuardRunningApps => {
+            let apps = win32::list_visible_apps();
+            let val = serde_json::to_value(apps).unwrap_or_else(|_| Value::Array(vec![]));
+            resolve_ipc(ctx.webview, envelope.id, &val);
+        }
+
+        IpcCommand::SyncGetConfig => {
+            let cfg = store::load_sync_config();
+            let val = serde_json::to_value(&cfg).unwrap_or(Value::Null);
+            resolve_ipc(ctx.webview, envelope.id, &val);
+        }
+
+        IpcCommand::SyncSetConfig(args) => {
+            let mut cfg = args.config;
+            if cfg.device_id.trim().is_empty() {
+                cfg.device_id = store::load_sync_config().device_id;
+            }
+            store::save_sync_config(&cfg);
+            let val = serde_json::to_value(&cfg).unwrap_or(Value::Null);
+            resolve_ipc(ctx.webview, envelope.id, &val);
+        }
+
+        IpcCommand::SitesSyncHosts(args) => {
+            handle_hosts_sync(envelope.id, args.mode, ctx);
+        }
+
+        domain_cmd => {
+            // Serialize state before releasing MutexGuard so WebView2 COM calls never hold the lock.
+            let (response, state_json_opt) = {
+                let mut s = lock_state(ctx.state);
+                let outcome =
+                    dispatch_domain_command(&mut s, domain_cmd, Utc::now(), &store::today_key());
+
+                execute_side_effects(&s, outcome.effects, ctx);
+
+                let pushed = if outcome.push_state {
+                    serde_json::to_string(&*s).ok()
+                } else {
+                    None
+                };
+                (outcome.response, pushed)
+            };
+
+            resolve_ipc(ctx.webview, envelope.id, &response);
+            if let Some(json_str) = state_json_opt {
+                push_state_json_to_webview(ctx.webview, &json_str);
+            }
+        }
+    }
+}
+
+fn handle_hosts_sync(req_id: u64, mode: HostsSyncMode, ctx: &ShellContext<'_>) {
+    let (strict, domains) = {
+        let s = lock_state(ctx.state);
+        let strict = is_strict_lock(&s);
+        let domains: Vec<String> = match mode {
+            HostsSyncMode::Apply => s
+                .guarded_sites
+                .iter()
+                .filter(|site| site.enabled)
+                .flat_map(|site| site.domains.clone())
+                .collect(),
+            HostsSyncMode::Clear => Vec::new(),
+        };
+        (strict, domains)
+    };
+
+    if mode == HostsSyncMode::Clear && strict {
+        let s = lock_state(ctx.state);
+        resolve_ipc(
+            ctx.webview,
+            req_id,
+            &json!({
+                "ok": false,
+                "error": "Strict Lockdown is active — cannot clear hosts block until it ends.",
+                "state": &*s
+            }),
+        );
+        return;
+    }
+
+    let p = ctx.proxy.clone();
+    std::thread::spawn(move || match win32::sync_hosts_file(&domains) {
+        Ok(m) => {
+            let _ = p.send_event(UserEvent::HostsSyncResult {
+                req_id,
+                ok: true,
+                message: Some(m),
+                error: None,
+                synced: Some(!domains.is_empty()),
+            });
+        }
+        Err(e) => {
+            let _ = p.send_event(UserEvent::HostsSyncResult {
+                req_id,
+                ok: false,
+                message: None,
+                error: Some(e),
+                synced: None,
+            });
+        }
+    });
+}
+
+fn execute_side_effects(state: &AppState, effects: Vec<SideEffect>, ctx: &mut ShellContext<'_>) {
+    for effect in effects {
+        match effect {
+            SideEffect::SaveState => store::save_state(state),
+            SideEffect::SyncTray => ctx.tray_ctrl.update(state),
+            SideEffect::TriggerGuardTick => {
+                let _ = ctx.proxy.send_event(UserEvent::GuardTick);
+            }
+            SideEffect::SetAlwaysOnTop(top) => {
+                ctx.window.set_always_on_top(top);
+            }
+            SideEffect::SetOpacity(opacity) => {
+                win32::set_window_opacity(ctx.hwnd, opacity);
+            }
+            SideEffect::SetRunOnStartup(enabled) => {
+                win32::set_run_on_startup(enabled);
+            }
+            SideEffect::ApplyViewMode(next_mode) => {
+                ctx.geometry.apply_mode(ctx.window, ctx.hwnd, next_mode);
+            }
+            SideEffect::SetMiniExpanded(next_expanded) => {
+                ctx.geometry.apply_mini_expanded(
+                    ctx.window,
+                    ctx.hwnd,
+                    state.settings.view_mode,
+                    next_expanded,
+                );
+            }
+            SideEffect::HideToTray => ctx.window.set_visible(false),
+            SideEffect::OpenDataFolder => {
+                win32::open_data_folder(&store::data_file_path());
+            }
+            SideEffect::ExitApp => {
+                *ctx.control_flow = ControlFlow::Exit;
+            }
+        }
+    }
+}

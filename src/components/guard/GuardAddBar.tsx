@@ -1,164 +1,39 @@
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { AppWindow, Globe, Plus, RefreshCw, Shield, X } from 'lucide-react';
+import { AppWindow, Globe, Plus, Shield } from 'lucide-react';
 import type { AddGuardedAppPayload, RunningProcessInfo } from '../../../shared/types';
 import { looksLikeWebsite } from '../../utils/guardInput';
+import {
+  GUARD_PRESETS,
+  type GuardPreset,
+  type GuardResolution,
+  presetToResolution,
+  resolveGuardQuery,
+} from '../../utils/guardPresets';
+import { OpenAppsPopover } from './OpenAppsPopover';
 
-type QuickPreset =
-  | { kind: 'site'; name: string; domain: string }
-  | {
-      kind: 'app';
-      name: string;
-      processName: string;
-      extraProcesses?: string[];
-      skipIfRunning?: string[];
-      safeNote?: string;
-      limit: number;
-    };
+function GuardPresetChips({
+  presets,
+  onSelect,
+}: {
+  presets: GuardPreset[];
+  onSelect: (preset: GuardPreset) => Promise<boolean>;
+}) {
+  if (presets.length === 0) return null;
 
-const QUICK_PRESETS: QuickPreset[] = [
-  { kind: 'site', name: 'X / Twitter', domain: 'x.com' },
-  { kind: 'site', name: 'YouTube', domain: 'youtube.com' },
-  { kind: 'site', name: 'Reddit', domain: 'reddit.com' },
-  { kind: 'site', name: 'Instagram', domain: 'instagram.com' },
-  { kind: 'site', name: 'TikTok', domain: 'tiktok.com' },
-  {
-    kind: 'app',
-    name: 'Riot Client',
-    processName: 'riotclientux.exe',
-    extraProcesses: ['riotclientservices.exe', 'leagueclientux.exe', 'leagueclient.exe'],
-    skipIfRunning: ['valorant-win64-shipping.exe', 'league of legends.exe'],
-    safeNote: 'Safe launcher block — never touches Vanguard (vgc) and skips active matches.',
-    limit: 30,
-  },
-  { kind: 'app', name: 'Discord', processName: 'discord.exe', limit: 45 },
-  { kind: 'app', name: 'Steam', processName: 'steam.exe', limit: 30 },
-  { kind: 'app', name: 'Spotify', processName: 'spotify.exe', limit: 60 },
-];
-
-function findMatchingPreset(lowerQuery: string): QuickPreset | undefined {
-  return QUICK_PRESETS.find(p =>
-    p.kind === 'site'
-      ? p.name.toLowerCase() === lowerQuery || p.domain.toLowerCase() === lowerQuery
-      : p.name.toLowerCase() === lowerQuery || p.processName.toLowerCase() === lowerQuery,
-  );
-}
-
-async function submitPreset(
-  preset: QuickPreset,
-  onAddApp: (payload: AddGuardedAppPayload) => Promise<boolean>,
-  onAddSite: (payload: { name: string; domain: string; alwaysBlock?: boolean }) => Promise<boolean>,
-): Promise<boolean> {
-  if (preset.kind === 'site') {
-    return onAddSite({ name: preset.name, domain: preset.domain, alwaysBlock: false });
-  }
-
-  return onAddApp({
-    name: preset.name,
-    processName: preset.processName,
-    extraProcesses: preset.extraProcesses,
-    skipIfRunning: preset.skipIfRunning,
-    safeNote: preset.safeNote,
-    dailyLimitMinutes: preset.limit,
-    blockDuringFocus: true,
-  });
-}
-
-async function submitUnifiedQuery(
-  raw: string,
-  runningApps: RunningProcessInfo[],
-  onAddApp: (payload: AddGuardedAppPayload) => Promise<boolean>,
-  onAddSite: (payload: { name: string; domain: string; alwaysBlock?: boolean }) => Promise<boolean>,
-): Promise<boolean> {
-  const lower = raw.toLowerCase();
-  const preset = findMatchingPreset(lower);
-
-  if (preset) return submitPreset(preset, onAddApp, onAddSite);
-
-  const running = runningApps.find(
-    r => r.displayName.toLowerCase() === lower || r.processName.toLowerCase() === lower,
-  );
-
-  if (running) {
-    return onAddApp({
-      name: running.displayName,
-      processName: running.processName,
-      dailyLimitMinutes: null,
-      blockDuringFocus: true,
-    });
-  }
-
-  if (looksLikeWebsite(raw)) {
-    return onAddSite({ name: '', domain: raw, alwaysBlock: false });
-  }
-
-  return onAddApp({
-    name: raw.replace(/\.exe$/i, ''),
-    processName: raw,
-    dailyLimitMinutes: null,
-    blockDuringFocus: true,
-  });
-}
-
-interface OpenAppsPopoverProps {
-  apps: RunningProcessInfo[];
-  scanning: boolean;
-  onRefresh: () => Promise<void>;
-  onPickApp: (proc: RunningProcessInfo) => Promise<void>;
-  onClose: () => void;
-}
-
-function OpenAppsPopover({ apps, scanning, onRefresh, onPickApp, onClose }: OpenAppsPopoverProps) {
   return (
-    <div className="guard-picker-popover">
-      <div className="guard-picker-head">
-        <span>Running Windows Apps</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <button
-            type="button"
-            className="guard-picker-close"
-            onClick={onRefresh}
-            disabled={scanning}
-            title="Refresh open apps"
-          >
-            <RefreshCw size={11} className={scanning ? 'spin' : ''} />
-          </button>
-          <button
-            type="button"
-            className="guard-picker-close"
-            aria-label="Close running apps popover"
-            onClick={onClose}
-          >
-            <X size={12} />
-          </button>
-        </div>
-      </div>
-
-      {apps.length > 0 ? (
-        <div className="guard-running-list">
-          {apps.map(proc => (
-            <button
-              key={proc.processName}
-              type="button"
-              className="guard-picker-item"
-              onClick={() => onPickApp(proc)}
-            >
-              <div className="guard-item-info">
-                <span className="guard-running-name">{proc.displayName}</span>
-                <span className="guard-item-sub tabular">{proc.processName}</span>
-              </div>
-              <span className="guard-picker-add">
-                <Plus size={11} />
-                Block
-              </span>
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div className="guard-drawer-empty">
-          {scanning ? 'Scanning open Windows apps...' : 'All open apps are already added.'}
-        </div>
-      )}
+    <div className="guard-presets-row">
+      {presets.slice(0, 6).map(preset => (
+        <button
+          key={preset.kind === 'site' ? preset.domain : preset.processName}
+          type="button"
+          className="guard-quick-chip"
+          onClick={() => onSelect(preset)}
+        >
+          <Plus size={10} />
+          {preset.name}
+        </button>
+      ))}
     </div>
   );
 }
@@ -208,6 +83,9 @@ export function GuardAddBar({
     };
   }, [openAppsOpen]);
 
+  const submitResolution = (res: GuardResolution): Promise<boolean> =>
+    res.kind === 'site' ? onAddSite(res.payload) : onAddApp(res.payload);
+
   const scanRunning = async () => {
     setScanning(true);
 
@@ -226,13 +104,13 @@ export function GuardAddBar({
 
     if (!raw) return;
 
-    if (await submitUnifiedQuery(raw, runningApps, onAddApp, onAddSite)) {
+    if (await submitResolution(resolveGuardQuery(raw, runningApps))) {
       setQuery('');
       setOpenAppsOpen(false);
     }
   };
 
-  const availablePresets = QUICK_PRESETS.filter(p =>
+  const availablePresets = GUARD_PRESETS.filter(p =>
     p.kind === 'site'
       ? !existingDomains.has(p.domain.toLowerCase())
       : !existingProcesses.has(p.processName.toLowerCase()),
@@ -313,21 +191,10 @@ export function GuardAddBar({
         )}
       </div>
 
-      {availablePresets.length > 0 && (
-        <div className="guard-presets-row">
-          {availablePresets.slice(0, 6).map(preset => (
-            <button
-              key={preset.kind === 'site' ? preset.domain : preset.processName}
-              type="button"
-              className="guard-quick-chip"
-              onClick={() => submitPreset(preset, onAddApp, onAddSite)}
-            >
-              <Plus size={10} />
-              {preset.name}
-            </button>
-          ))}
-        </div>
-      )}
+      <GuardPresetChips
+        presets={availablePresets}
+        onSelect={preset => submitResolution(presetToResolution(preset))}
+      />
     </>
   );
 }

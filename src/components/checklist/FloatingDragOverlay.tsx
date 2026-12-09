@@ -17,19 +17,14 @@ export function FloatingDragOverlay({ drag }: FloatingDragOverlayProps) {
         transform: `scale(1.03) rotate(${drag.tilt.toFixed(2)}deg)`,
       }}
     >
-      <span className="drag-grip" style={{ opacity: 1, marginLeft: 0 }}>
+      <span className="drag-grip drag-grip-floating">
         <GripVertical size={12} />
       </span>
-      <span className="check-ring" style={{ marginTop: 0 }} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          className="task-name"
-          style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-        >
-          {drag.task.title}
-        </div>
+      <span className="check-ring check-ring-flush" />
+      <div className="floating-drag-body">
+        <div className="task-name floating-drag-title">{drag.task.title}</div>
         {drag.task.tag && (
-          <div className="project-dot-label" style={{ fontSize: 10.5, marginTop: 2 }}>
+          <div className="project-dot-label floating-drag-tag">
             <span className="p-dot" style={{ background: getTagColor(drag.task.tag) }} />
             {drag.task.tag}
           </div>

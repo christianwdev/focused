@@ -8,7 +8,9 @@ import {
   getTodayKey,
 } from './format';
 import { formatDurationLabel, looksLikeWebsite } from './guardInput';
+import { resolveGuardQuery } from './guardPresets';
 import { extractInlineHashTag, getTagColor, parseTrailingHash } from './tags';
+import { compareOpenTasks, getModeClass } from './tasks';
 
 describe('format utilities', () => {
   it('formats clocks accurately across minutes and hours', () => {
@@ -106,5 +108,62 @@ describe('tag and guard input helpers', () => {
     expect(looksLikeWebsite('steam')).toBe(false);
     expect(formatDurationLabel(45)).toBe('45m');
     expect(formatDurationLabel(120)).toBe('2h');
+  });
+
+  it('resolves guard queries across presets, running apps, sites, and raw executables', () => {
+    const running = [
+      { processName: 'obs64.exe', displayName: 'OBS Studio', windowTitle: 'OBS 31' },
+    ];
+
+    expect(resolveGuardQuery('x.com', running)).toEqual({
+      kind: 'site',
+      payload: { name: 'X / Twitter', domain: 'x.com', alwaysBlock: false },
+    });
+
+    const riot = resolveGuardQuery('Riot Client', running);
+    expect(riot.kind).toBe('app');
+
+    if (riot.kind === 'app') {
+      expect(riot.payload.processName).toBe('riotclientux.exe');
+      expect(riot.payload.skipIfRunning).toContain('valorant-win64-shipping.exe');
+    }
+
+    expect(resolveGuardQuery('OBS Studio', running)).toEqual({
+      kind: 'app',
+      payload: {
+        name: 'OBS Studio',
+        processName: 'obs64.exe',
+        dailyLimitMinutes: null,
+        blockDuringFocus: true,
+      },
+    });
+
+    expect(resolveGuardQuery('news.ycombinator.com', running)).toEqual({
+      kind: 'site',
+      payload: { name: '', domain: 'news.ycombinator.com', alwaysBlock: false },
+    });
+  });
+
+  it('orders pinned tasks before unpinned tasks and computes mode classes', () => {
+    const base = {
+      tag: '',
+      notes: '',
+      completed: false,
+      completedAt: null,
+      daily: false,
+      totalSeconds: 0,
+      createdAt: '',
+    };
+
+    const sorted = [
+      { ...base, id: 'a', title: 'A', pinned: false, order: 0 },
+      { ...base, id: 'b', title: 'B', pinned: true, order: 5 },
+      { ...base, id: 'c', title: 'C', pinned: true, order: 2 },
+    ].toSorted(compareOpenTasks);
+
+    expect(sorted.map(t => t.id)).toEqual(['c', 'b', 'a']);
+    expect(getModeClass(true, true)).toBe('lockdown-mode');
+    expect(getModeClass(false, true)).toBe('focus-mode');
+    expect(getModeClass(false, false)).toBe('');
   });
 });

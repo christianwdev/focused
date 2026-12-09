@@ -39,9 +39,9 @@ function getSyncIconColor(
 ): string | undefined {
   if (!syncConfig?.sessionToken) return undefined;
 
-  if (syncStatus === 'offline') return '#f5a524';
+  if (syncStatus === 'offline') return 'var(--amber)';
 
-  if (syncStatus === 'synced') return '#2dd4a0';
+  if (syncStatus === 'synced') return 'var(--mint)';
 
   return undefined;
 }

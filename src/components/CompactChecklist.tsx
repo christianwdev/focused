@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AppState, TaskItem } from '../../shared/types';
+import type { TaskItem } from '../../shared/types';
+import { useFocused } from '../context/FocusedContext';
 import { getTodayKey } from '../utils/format';
-import { compareOpenTasks, getModeClass } from '../utils/tasks';
+import { getModeClass } from '../utils/tasks';
 import { MiniHeroBar } from './compact/MiniHeroBar';
 import { MiniQueueDrawer } from './compact/MiniQueueDrawer';
 
@@ -10,27 +11,10 @@ const COMPLETE_ANIMATION_MS = 500;
 const DEFAULT_MINI_HEIGHT_PX = 56;
 const SECONDS_PER_MINUTE = 60;
 
-interface CompactChecklistProps {
-  state: AppState;
-  onExpand: (currentCardH?: number) => Promise<void>;
-  onSetMiniExpanded: (expanded: boolean) => Promise<void>;
-  onToggleTimer: () => Promise<void>;
-  onFocusTask: (taskId: string) => Promise<void>;
-  onCompleteTask: (taskId: string) => Promise<void>;
-  onTogglePin: () => Promise<void>;
-  onHideToTray: () => Promise<void>;
-}
+export function CompactChecklist() {
+  const { state, openTasks, actions, onToggleTimer, onSetViewMode, onSetMiniExpanded } =
+    useFocused();
 
-export function CompactChecklist({
-  state,
-  onExpand,
-  onSetMiniExpanded,
-  onToggleTimer,
-  onFocusTask,
-  onCompleteTask,
-  onTogglePin,
-  onHideToTray,
-}: CompactChecklistProps) {
   const [queueOpen, setQueueOpen] = useState(false);
   const [drawerOpened, setDrawerOpened] = useState(false);
   const [completingIds, setCompletingIds] = useState<Record<string, boolean>>({});
@@ -46,7 +30,6 @@ export function CompactChecklist({
     };
   }, []);
 
-  const openTasks = state.tasks.filter(t => !t.completed).toSorted(compareOpenTasks);
   const activeTask = openTasks.find(t => t.id === state.timer.activeTaskId) ?? openTasks[0] ?? null;
   const upNextTasks = activeTask ? openTasks.filter(t => t.id !== activeTask.id) : [];
 
@@ -83,7 +66,8 @@ export function CompactChecklist({
     timersRef.current[task.id] = window.setTimeout(() => {
       delete timersRef.current[task.id];
 
-      onCompleteTask(task.id)
+      actions
+        .updateTask(task.id, { completed: true })
         .catch(console.error)
         .finally(() => {
           setCompletingIds(prev => {
@@ -115,7 +99,10 @@ export function CompactChecklist({
 
   const triggerExpand = () => {
     const height = cardRef.current?.getBoundingClientRect().height;
-    onExpand(height ? Math.round(height) : DEFAULT_MINI_HEIGHT_PX).catch(console.error);
+
+    onSetViewMode('full', height ? Math.round(height) : DEFAULT_MINI_HEIGHT_PX).catch(
+      console.error,
+    );
   };
 
   const modeClass = getModeClass(state.lockdown.active, state.timer.running);
@@ -129,15 +116,10 @@ export function CompactChecklist({
           activeCompleting={activeCompleting}
           upNextCount={upNextTasks.length}
           drawerOpen={effectiveOpen}
-          alwaysOnTop={state.settings.alwaysOnTop}
-          locked={state.lockdown.active}
-          running={state.timer.running}
           remainingSeconds={remainingSeconds}
           progressPct={progressPct}
           onCompleteActive={handleCheck}
-          onTogglePin={onTogglePin}
           onExpand={triggerExpand}
-          onHideToTray={onHideToTray}
           onToggleTimer={onToggleTimer}
           onToggleDrawer={() => setQueueOpen(prev => !prev)}
         />
@@ -146,7 +128,7 @@ export function CompactChecklist({
           tasks={upNextTasks}
           open={drawerVisible}
           completingIds={completingIds}
-          onFocusTask={onFocusTask}
+          onFocusTask={actions.startTimer}
           onCompleteTask={handleCheck}
         />
       </div>

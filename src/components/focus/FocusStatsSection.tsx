@@ -18,9 +18,9 @@ function WeekWorkChart({ days, goalMinutes }: { days: DayWorkPoint[]; goalMinute
 
   return (
     <div className="surface-card week-chart-card">
-      <div className="row-between" style={{ marginBottom: 10 }}>
-        <span style={{ fontSize: 11.5, fontWeight: 600, color: '#9ca3af' }}>Last 7 days</span>
-        <span className="tabular muted" style={{ fontSize: 11 }}>
+      <div className="row-between week-chart-head">
+        <span className="week-chart-title">Last 7 days</span>
+        <span className="tabular muted week-chart-total">
           {formatDurationCompact(total7dSeconds)} total
         </span>
       </div>
@@ -96,11 +96,8 @@ export function FocusStatsSection({ state }: FocusStatsSectionProps) {
           <span className="metric-lbl">Today</span>
         </div>
         <div className="metric-cell">
-          <span
-            className="metric-val tabular"
-            style={{ display: 'flex', alignItems: 'center', gap: 3 }}
-          >
-            <Flame size={12} color={streak > 0 ? '#f5a524' : '#555b68'} />
+          <span className="metric-val tabular metric-streak-val">
+            <Flame size={12} color={streak > 0 ? 'var(--amber)' : 'var(--text-muted)'} />
             {streak}d
           </span>
           <span className="metric-lbl">Streak</span>
@@ -111,8 +108,7 @@ export function FocusStatsSection({ state }: FocusStatsSectionProps) {
         </div>
         <div className="metric-cell">
           <span
-            className="metric-val tabular"
-            style={{ color: today.blockedAttempts > 0 ? '#fb7185' : undefined }}
+            className={`metric-val tabular ${today.blockedAttempts > 0 ? 'metric-val-alert' : ''}`}
           >
             {today.blockedAttempts}
           </span>
@@ -130,20 +126,8 @@ export function FocusStatsSection({ state }: FocusStatsSectionProps) {
           <div className="surface-group">
             {trackedTasks.map(t => (
               <div key={t.id} className="list-line">
-                <span
-                  style={{
-                    fontSize: 12.5,
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}
-                >
-                  {t.title}
-                </span>
-                <span
-                  className="tabular"
-                  style={{ fontSize: 11.5, color: '#2dd4a0', flexShrink: 0 }}
-                >
+                <span className="tracked-task-title">{t.title}</span>
+                <span className="tabular tracked-task-time">
                   {formatDurationCompact(t.totalSeconds)}
                 </span>
               </div>
@@ -158,29 +142,19 @@ export function FocusStatsSection({ state }: FocusStatsSectionProps) {
       </div>
       <div className="surface-group">
         {state.sessions.length === 0 ? (
-          <div className="empty-state" style={{ padding: '16px 12px' }}>
+          <div className="empty-state session-empty">
             Start a session to track your deep work log.
           </div>
         ) : (
           state.sessions.slice(0, 6).map(s => (
             <div key={s.id} className="list-line">
-              <div style={{ minWidth: 0 }}>
-                <div
-                  style={{
-                    fontSize: 12.5,
-                    fontWeight: 500,
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}
-                >
-                  {s.taskTitle}
-                </div>
-                <div className="muted" style={{ fontSize: 10.5 }}>
+              <div className="session-info">
+                <div className="session-title">{s.taskTitle}</div>
+                <div className="muted session-time">
                   {formatTimeOfDay(s.startedAt)} – {formatTimeOfDay(s.endedAt)}
                 </div>
               </div>
-              <span className="tabular" style={{ fontSize: 12, fontWeight: 600, flexShrink: 0 }}>
+              <span className="tabular session-duration">
                 {formatDurationCompact(s.durationSeconds)}
               </span>
             </div>

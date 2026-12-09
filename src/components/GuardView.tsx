@@ -1,11 +1,5 @@
 import { useEffect, useState } from 'react';
-import type {
-  AddGuardedAppPayload,
-  AppState,
-  GuardedAppPatch,
-  GuardedSitePatch,
-  RunningProcessInfo,
-} from '../../shared/types';
+import { useFocused } from '../context/FocusedContext';
 import { EmergencyOverrideModal } from './guard/EmergencyOverrideModal';
 import { GuardAddBar } from './guard/GuardAddBar';
 import { GuardedAppRow } from './guard/GuardedAppRow';
@@ -13,35 +7,8 @@ import { GuardedSiteRow } from './guard/GuardedSiteRow';
 import { HostsFooterStrip } from './guard/HostsFooterStrip';
 import { LockdownHero } from './guard/LockdownHero';
 
-interface GuardViewProps {
-  state: AppState;
-  onError: (msg: string) => void;
-  onGetRunningApps: () => Promise<RunningProcessInfo[]>;
-  onAddApp: (payload: AddGuardedAppPayload) => Promise<boolean>;
-  onUpdateApp: (id: string, patch: GuardedAppPatch) => Promise<void>;
-  onDeleteApp: (id: string) => Promise<void>;
-  onAddSite: (payload: { name: string; domain: string; alwaysBlock?: boolean }) => Promise<boolean>;
-  onUpdateSite: (id: string, patch: GuardedSitePatch) => Promise<void>;
-  onDeleteSite: (id: string) => Promise<void>;
-  onSyncHosts: (mode: 'apply' | 'clear') => Promise<void>;
-  onStartLockdown: (durationMinutes: number, strictMode: boolean) => Promise<void>;
-  onStopLockdown: (emergencyOverride?: boolean) => Promise<void>;
-}
-
-export function GuardView({
-  state,
-  onError,
-  onGetRunningApps,
-  onAddApp,
-  onUpdateApp,
-  onDeleteApp,
-  onAddSite,
-  onUpdateSite,
-  onDeleteSite,
-  onSyncHosts,
-  onStartLockdown,
-  onStopLockdown,
-}: GuardViewProps) {
+export function GuardView() {
+  const { state, actions, showError } = useFocused();
   const [lockDuration, setLockDuration] = useState(state.lockdown.durationMinutes || 60);
   const [strictMode, setStrictMode] = useState(state.lockdown.strictMode);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -72,11 +39,11 @@ export function GuardView({
     try {
       const siteUpdates = state.guardedSites
         .filter(site => site.enabled !== enable)
-        .map(site => onUpdateSite(site.id, { enabled: enable }));
+        .map(site => actions.updateGuardedSite(site.id, { enabled: enable }));
 
       const appUpdates = state.guardedApps
         .filter(appItem => appItem.enabled !== enable)
-        .map(appItem => onUpdateApp(appItem.id, { enabled: enable }));
+        .map(appItem => actions.updateGuardedApp(appItem.id, { enabled: enable }));
 
       await Promise.all([...siteUpdates, ...appUpdates]);
     } finally {
@@ -86,12 +53,12 @@ export function GuardView({
 
   const handleStartLockdown = async () => {
     if (totalEnabled === 0) {
-      onError('Enable at least one rule below before starting Hard Lockdown.');
+      showError('Enable at least one rule below before starting Hard Lockdown.');
 
       return;
     }
 
-    await onStartLockdown(lockDuration, strictMode);
+    await actions.startLockdown(lockDuration, strictMode);
   };
 
   return (
@@ -105,17 +72,17 @@ export function GuardView({
         onChangeDuration={setLockDuration}
         onToggleStrict={() => setStrictMode(v => !v)}
         onStartLockdown={handleStartLockdown}
-        onStopLockdown={() => onStopLockdown(false)}
+        onStopLockdown={() => actions.stopLockdown(false)}
         onOpenOverride={() => setOverrideOpen(true)}
       />
 
       <GuardAddBar
         existingProcesses={existingProcesses}
         existingDomains={existingDomains}
-        onError={onError}
-        onGetRunningApps={onGetRunningApps}
-        onAddApp={onAddApp}
-        onAddSite={onAddSite}
+        onError={showError}
+        onGetRunningApps={actions.getRunningApps}
+        onAddApp={actions.addGuardedApp}
+        onAddSite={actions.addGuardedSite}
       />
 
       {totalRules > 0 && (
@@ -148,8 +115,8 @@ export function GuardView({
                 key={site.id}
                 site={site}
                 strictActive={strictActive}
-                onUpdate={patch => onUpdateSite(site.id, patch)}
-                onDelete={() => onDeleteSite(site.id)}
+                onUpdate={patch => actions.updateGuardedSite(site.id, patch)}
+                onDelete={() => actions.deleteGuardedSite(site.id)}
               />
             ))}
 
@@ -158,8 +125,8 @@ export function GuardView({
                 key={appItem.id}
                 app={appItem}
                 strictActive={strictActive}
-                onUpdate={patch => onUpdateApp(appItem.id, patch)}
-                onDelete={() => onDeleteApp(appItem.id)}
+                onUpdate={patch => actions.updateGuardedApp(appItem.id, patch)}
+                onDelete={() => actions.deleteGuardedApp(appItem.id)}
               />
             ))}
           </>
@@ -171,13 +138,13 @@ export function GuardView({
         enabledSitesCount={enabledSitesCount}
         hostsSynced={state.settings.hostsBlockingSynced}
         recentBlocks={state.recentBlocks}
-        onSyncHosts={onSyncHosts}
+        onSyncHosts={actions.syncHostsBlock}
       />
 
       {overrideOpen && (
         <EmergencyOverrideModal
           onClose={() => setOverrideOpen(false)}
-          onConfirmOverride={() => onStopLockdown(true)}
+          onConfirmOverride={() => actions.stopLockdown(true)}
         />
       )}
     </>

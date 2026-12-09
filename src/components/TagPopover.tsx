@@ -86,7 +86,7 @@ export function TagPopover({
       onClick={e => e.stopPropagation()}
     >
       <div className="picker-input-row">
-        <Tag size={11} color="#555b68" />
+        <Tag size={11} color="var(--text-muted)" />
         <input
           ref={inputRef}
           className="picker-input"
@@ -121,9 +121,7 @@ export function TagPopover({
 
       <div className="picker-list">
         {visibleOptions.length === 0 ? (
-          <div className="muted" style={{ padding: '6px 8px', fontSize: 11 }}>
-            Type a project name to create...
-          </div>
+          <div className="muted picker-empty">Type a project name to create...</div>
         ) : (
           visibleOptions.map((opt, idx) => (
             <button
@@ -134,7 +132,7 @@ export function TagPopover({
             >
               <span className="p-dot" style={{ background: getTagColor(opt.label) }} />
               <span>{opt.isNew ? `Create "${opt.label}"` : opt.label}</span>
-              {currentTag === opt.label && <Check size={11} style={{ marginLeft: 'auto' }} />}
+              {currentTag === opt.label && <Check size={11} className="picker-check-icon" />}
             </button>
           ))
         )}

@@ -1,48 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Cloud, Sliders, X } from 'lucide-react';
-import type { AppSettings, SyncConfig } from '../../shared/types';
-import type { SyncStatus } from '../utils/syncClient';
+import { useFocused } from '../context/FocusedContext';
 import { AccountPanel } from './settings/AccountPanel';
 import { PreferencesPanel } from './settings/PreferencesPanel';
 
 interface SettingsModalProps {
   initialTab: 'account' | 'general';
-  settings: AppSettings;
-  strictLockActive: boolean;
-  syncConfig: SyncConfig | null;
-  syncStatus: SyncStatus;
-  syncError: string | null;
   onClose: () => void;
-  onUpdate: (patch: Partial<AppSettings>) => Promise<void>;
-  onOpenDataFolder: () => Promise<void>;
-  onQuit: () => Promise<void>;
-  onAuth: (
-    mode: 'login' | 'register',
-    serverUrl: string,
-    email: string,
-    password: string,
-  ) => Promise<string | null>;
-  onSyncNow: () => Promise<void>;
-  onSignOut: () => Promise<void>;
 }
 
-export function SettingsModal({
-  initialTab,
-  settings,
-  strictLockActive,
-  syncConfig,
-  syncStatus,
-  syncError,
-  onClose,
-  onUpdate,
-  onOpenDataFolder,
-  onQuit,
-  onAuth,
-  onSyncNow,
-  onSignOut,
-}: SettingsModalProps) {
+export function SettingsModal({ initialTab, onClose }: SettingsModalProps) {
+  const { state, actions, syncConfig, syncStatus, syncError, onAuth, onSyncNow, onSignOut } =
+    useFocused();
+
   const [activeTab, setActiveTab] = useState<'account' | 'general'>(initialTab);
   const signedIn = Boolean(syncConfig?.sessionToken);
+  const strictLockActive = state.lockdown.active && state.lockdown.strictMode;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -53,6 +26,12 @@ export function SettingsModal({
 
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  const handleQuit = async () => {
+    const ok = await actions.quitApp();
+
+    if (!ok) onClose();
+  };
 
   return (
     <div className="overlay-backdrop" role="presentation" onClick={onClose}>
@@ -103,11 +82,11 @@ export function SettingsModal({
           />
         ) : (
           <PreferencesPanel
-            settings={settings}
+            settings={state.settings}
             strictLockActive={strictLockActive}
-            onUpdate={onUpdate}
-            onOpenDataFolder={onOpenDataFolder}
-            onQuit={onQuit}
+            onUpdate={actions.updateSettings}
+            onOpenDataFolder={actions.openDataFolder}
+            onQuit={handleQuit}
           />
         )}
       </dialog>

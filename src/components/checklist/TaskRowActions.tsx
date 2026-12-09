@@ -105,14 +105,13 @@ export function TaskRowActions({
             }}
             title={getFocusPillTitle(isRunningThis, isActiveTask)}
           >
-            {isRunningThis ? <Pause size={10} /> : <Play size={10} style={{ marginLeft: 1 }} />}
+            {isRunningThis ? <Pause size={10} /> : <Play size={10} className="icon-play-nudge" />}
             <span>{getFocusPillLabel(isRunningThis, isActiveTask, elapsedSeconds)}</span>
           </button>
 
           <button
             type="button"
-            className={`icon-btn star-hover-btn ${task.pinned ? 'active' : ''}`}
-            style={task.pinned ? { color: '#f5a524' } : undefined}
+            className={`icon-btn star-hover-btn ${task.pinned ? 'active star-btn-pinned' : ''}`}
             onClick={e => {
               e.stopPropagation();
 

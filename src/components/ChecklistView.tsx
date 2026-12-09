@@ -1,14 +1,15 @@
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import type { AppState, TaskItem, TaskPatch } from '../../shared/types';
+import type { TaskItem } from '../../shared/types';
+import { useFocused } from '../context/FocusedContext';
 import { useChecklistTimers } from '../hooks/useChecklistTimers';
 import { usePointerDrag } from '../hooks/usePointerDrag';
 import { getTagColor } from '../utils/tags';
 import { compareOpenTasks } from '../utils/tasks';
 import { FloatingDragOverlay } from './checklist/FloatingDragOverlay';
 import { QuickAddTaskBar } from './checklist/QuickAddTaskBar';
-import { TaskItemSlot } from './checklist/TaskItemSlot';
+import { type ChecklistRowUiState, TaskItemSlot } from './checklist/TaskItemSlot';
 import { TagPopover } from './TagPopover';
 
 function partitionTasks(tasks: TaskItem[], selectedTag: string) {
@@ -90,36 +91,13 @@ function CompletedTasksAccordion({
         Completed ({count})
       </button>
 
-      {open && (
-        <div className="surface-group" style={{ marginTop: 6 }}>
-          {children}
-        </div>
-      )}
+      {open && <div className="surface-group completed-accordion-list">{children}</div>}
     </div>
   );
 }
 
-interface ChecklistViewProps {
-  state: AppState;
-  onAddTask: (title: string, tag: string) => Promise<void>;
-  onUpdateTask: (id: string, patch: TaskPatch) => Promise<void>;
-  onDeleteTask: (id: string) => Promise<void>;
-  onReorderTask: (id: string, direction: 'up' | 'down') => Promise<void>;
-  onReorderList: (orderedIds: string[]) => Promise<void>;
-  onFocusTask: (taskId: string) => Promise<void>;
-  onPauseTimer: () => Promise<void>;
-}
-
-export function ChecklistView({
-  state,
-  onAddTask,
-  onUpdateTask,
-  onDeleteTask,
-  onReorderTask,
-  onReorderList,
-  onFocusTask,
-  onPauseTimer,
-}: ChecklistViewProps) {
+export function ChecklistView() {
+  const { state, actions } = useFocused();
   const [selectedTag, setSelectedTag] = useState('all');
   const [showCompleted, setShowCompleted] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -128,8 +106,8 @@ export function ChecklistView({
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const timers = useChecklistTimers({
-    onUpdateTask,
-    onDeleteTask,
+    onUpdateTask: actions.updateTask,
+    onDeleteTask: actions.deleteTask,
     onCloseEditIfMatches: id => setEditingTaskId(cur => (cur === id ? null : cur)),
   });
 
@@ -139,8 +117,8 @@ export function ChecklistView({
     activeTasks,
     completingIds: timers.completingIds,
     editingTaskId,
-    onUpdateTask,
-    onReorderList,
+    onUpdateTask: actions.updateTask,
+    onReorderList: actions.reorderTasksList,
   });
 
   const { cancelDrag } = drag;
@@ -165,18 +143,21 @@ export function ChecklistView({
     return () => window.removeEventListener('keydown', onKey);
   }, [cancelDrag, setConfirmDeleteId]);
 
+  const rowUi: ChecklistRowUiState = {
+    editingTaskId,
+    completingIds: timers.completingIds,
+    collapsedSubsteps,
+    tagDropdownTaskId: tagDropdown?.taskId ?? null,
+    confirmDeleteId: timers.confirmDeleteId,
+    drag: drag.drag,
+  };
+
   const renderSlot = (task: TaskItem, index: number) => (
     <TaskItemSlot
       key={task.id}
       task={task}
-      state={state}
       allTags={allTags}
-      editingTaskId={editingTaskId}
-      completingIds={timers.completingIds}
-      collapsedSubsteps={collapsedSubsteps}
-      tagDropdownTaskId={tagDropdown?.taskId ?? null}
-      confirmDeleteId={timers.confirmDeleteId}
-      drag={drag.drag}
+      ui={rowUi}
       setRowRef={el => {
         drag.rowRefs.current[task.id] = el;
       }}
@@ -200,11 +181,6 @@ export function ChecklistView({
       onToggleSubsteps={() =>
         setCollapsedSubsteps(prev => ({ ...prev, [task.id]: !prev[task.id] }))
       }
-      onUpdateTask={patch => onUpdateTask(task.id, patch)}
-      onDeleteTask={() => onDeleteTask(task.id)}
-      onReorderTask={dir => onReorderTask(task.id, dir)}
-      onFocusTask={() => onFocusTask(task.id)}
-      onPauseTimer={onPauseTimer}
       onArmDelete={() => timers.armDelete(task.id)}
       onConfirmDelete={() => timers.confirmDelete(task.id)}
     />
@@ -220,7 +196,7 @@ export function ChecklistView({
         inputRef={inputRef}
         allTags={allTags}
         selectedTag={selectedTag}
-        onAddTask={onAddTask}
+        onAddTask={actions.addTask}
       />
 
       <TagFilterStrip tags={allTags} selectedTag={selectedTag} onSelect={setSelectedTag} />
@@ -251,7 +227,7 @@ export function ChecklistView({
           allTags={allTags}
           getTagColor={getTagColor}
           onSelect={tag => {
-            onUpdateTask(tagTarget.id, { tag }).catch(console.error);
+            actions.updateTask(tagTarget.id, { tag }).catch(console.error);
             setTagDropdown(null);
           }}
           onClose={() => setTagDropdown(null)}

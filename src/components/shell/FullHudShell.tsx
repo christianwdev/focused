@@ -1,10 +1,9 @@
 import type React from 'react';
 import { X } from 'lucide-react';
-import type { AppState, SyncConfig, TaskItem, ViewMode } from '../../../shared/types';
-import type { FocusedActions, ToastMessage } from '../../hooks/useFocusedActions';
+import type { AppState, TaskItem } from '../../../shared/types';
+import { useFocused } from '../../context/FocusedContext';
 import type { MorphState } from '../../hooks/useWindowMorph';
 import { getTodayKey } from '../../utils/format';
-import type { SyncStatus } from '../../utils/syncClient';
 import { getModeClass } from '../../utils/tasks';
 import { SettingsModal } from '../SettingsModal';
 import { FocusStrip } from './FocusStrip';
@@ -87,55 +86,36 @@ function computeHudMetrics(state: AppState, openTasks: TaskItem[]) {
 }
 
 interface FullHudShellProps {
-  state: AppState;
-  openTasks: TaskItem[];
-  actions: FocusedActions;
   tab: NavTab;
   settingsTab: 'account' | 'general' | null;
   focusMenuOpen: boolean;
-  toast: ToastMessage | null;
   morph: MorphState | null;
-  syncConfig: SyncConfig | null;
-  syncStatus: SyncStatus;
-  syncError: string | null;
   setTab: (tab: NavTab) => void;
   setSettingsTab: (tab: 'account' | 'general' | null) => void;
   setFocusMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  setToast: React.Dispatch<React.SetStateAction<ToastMessage | null>>;
-  onToggleTimer: () => Promise<void>;
-  onSetViewMode: (mode: ViewMode) => Promise<void>;
-  onAuth: (
-    mode: 'login' | 'register',
-    serverUrl: string,
-    email: string,
-    password: string,
-  ) => Promise<string | null>;
-  onSyncNow: () => Promise<void>;
-  onSignOut: () => Promise<void>;
 }
 
 export function FullHudShell({
-  state,
-  openTasks,
-  actions,
   tab,
   settingsTab,
   focusMenuOpen,
-  toast,
   morph,
-  syncConfig,
-  syncStatus,
-  syncError,
   setTab,
   setSettingsTab,
   setFocusMenuOpen,
-  setToast,
-  onToggleTimer,
-  onSetViewMode,
-  onAuth,
-  onSyncNow,
-  onSignOut,
 }: FullHudShellProps) {
+  const {
+    state,
+    openTasks,
+    actions,
+    toast,
+    clearToast,
+    syncConfig,
+    syncStatus,
+    onToggleTimer,
+    onSetViewMode,
+  } = useFocused();
+
   const locked = state.lockdown.active;
   const running = state.timer.running;
   const modeClass = getModeClass(locked, running);
@@ -189,11 +169,7 @@ export function FullHudShell({
             {toast && (
               <div className={`toast ${toast.kind}`}>
                 <span>{toast.text}</span>
-                <button
-                  type="button"
-                  aria-label="Dismiss notification"
-                  onClick={() => setToast(null)}
-                >
+                <button type="button" aria-label="Dismiss notification" onClick={clearToast}>
                   <X size={13} />
                 </button>
               </div>
@@ -201,35 +177,12 @@ export function FullHudShell({
 
             <div className="content-area">
               <div key={tab} className="tab-stage">
-                <TabContent
-                  tab={tab}
-                  state={state}
-                  actions={actions}
-                  onError={text => setToast({ kind: 'error', text })}
-                />
+                <TabContent tab={tab} />
               </div>
             </div>
 
             {settingsTab && (
-              <SettingsModal
-                initialTab={settingsTab}
-                settings={state.settings}
-                strictLockActive={locked && state.lockdown.strictMode}
-                syncConfig={syncConfig}
-                syncStatus={syncStatus}
-                syncError={syncError}
-                onClose={() => setSettingsTab(null)}
-                onUpdate={actions.updateSettings}
-                onOpenDataFolder={actions.openDataFolder}
-                onAuth={onAuth}
-                onSyncNow={onSyncNow}
-                onSignOut={onSignOut}
-                onQuit={async () => {
-                  const ok = await actions.quitApp();
-
-                  if (!ok) setSettingsTab(null);
-                }}
-              />
+              <SettingsModal initialTab={settingsTab} onClose={() => setSettingsTab(null)} />
             )}
           </div>
         </div>

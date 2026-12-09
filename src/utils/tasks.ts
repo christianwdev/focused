@@ -13,3 +13,11 @@ export function getModeClass(locked: boolean, running: boolean): string {
 
   return '';
 }
+
+export function getMiniProgressColor(locked: boolean, running: boolean): string {
+  if (locked) return 'var(--crimson)';
+
+  if (running) return 'var(--mint)';
+
+  return 'rgba(255,255,255,0.24)';
+}

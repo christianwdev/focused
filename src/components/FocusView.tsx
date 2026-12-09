@@ -1,5 +1,5 @@
 import { Pause, Play, RotateCcw, Shield, Square } from 'lucide-react';
-import type { AppState, TimerConfigPatch } from '../../shared/types';
+import { useFocused } from '../context/FocusedContext';
 import { formatClock } from '../utils/format';
 import { FocusStatsSection } from './focus/FocusStatsSection';
 
@@ -40,12 +40,12 @@ function FocusTimerRing({ running, mode, displaySeconds, progressFraction }: Foc
           cy="82"
           r={radius}
           fill="none"
-          stroke={running ? '#2dd4a0' : 'rgba(255,255,255,0.35)'}
+          stroke={running ? 'var(--mint)' : 'rgba(255,255,255,0.35)'}
           strokeWidth="4.5"
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={dashOffset}
-          style={{ transition: 'stroke-dashoffset 0.35s ease, stroke 0.2s ease' }}
+          className="ring-progress-circle"
         />
       </svg>
       <div className="ring-inner">
@@ -58,23 +58,8 @@ function FocusTimerRing({ running, mode, displaySeconds, progressFraction }: Foc
   );
 }
 
-interface FocusViewProps {
-  state: AppState;
-  onStart: () => Promise<void>;
-  onPause: () => Promise<void>;
-  onStopAndLog: () => Promise<void>;
-  onReset: () => Promise<void>;
-  onConfig: (patch: TimerConfigPatch) => Promise<void>;
-}
-
-export function FocusView({
-  state,
-  onStart,
-  onPause,
-  onStopAndLog,
-  onReset,
-  onConfig,
-}: FocusViewProps) {
+export function FocusView() {
+  const { state, actions } = useFocused();
   const { timer } = state;
 
   const displaySeconds =
@@ -96,14 +81,14 @@ export function FocusView({
           <button
             type="button"
             className={`seg-opt ${timer.mode === 'focus' ? 'active' : ''}`}
-            onClick={() => onConfig({ mode: 'focus' })}
+            onClick={() => actions.setTimerConfig({ mode: 'focus' })}
           >
             Sprint
           </button>
           <button
             type="button"
             className={`seg-opt ${timer.mode === 'stopwatch' ? 'active' : ''}`}
-            onClick={() => onConfig({ mode: 'stopwatch' })}
+            onClick={() => actions.setTimerConfig({ mode: 'stopwatch' })}
           >
             Stopwatch
           </button>
@@ -117,13 +102,13 @@ export function FocusView({
         />
 
         {timer.mode === 'focus' && (
-          <div style={{ display: 'flex', gap: 5 }}>
+          <div className="focus-preset-row">
             {SPRINT_PRESETS.map(mins => (
               <button
                 key={mins}
                 type="button"
                 className={`chip ${timer.targetSeconds === mins * 60 ? 'active' : ''}`}
-                onClick={() => onConfig({ targetSeconds: mins * 60 })}
+                onClick={() => actions.setTimerConfig({ targetSeconds: mins * 60 })}
                 disabled={timer.running}
               >
                 {mins}m
@@ -133,11 +118,10 @@ export function FocusView({
         )}
 
         <select
-          className="select-input"
+          className="select-input focus-select-full"
           aria-label="Active focus task"
-          style={{ width: '100%' }}
           value={timer.activeTaskId ?? ''}
-          onChange={e => onConfig({ activeTaskId: e.target.value || null })}
+          onChange={e => actions.setTimerConfig({ activeTaskId: e.target.value || null })}
         >
           <option value="">General deep work</option>
           {openTasks.map(t => (
@@ -148,33 +132,30 @@ export function FocusView({
           ))}
         </select>
 
-        <div className="row-between" style={{ width: '100%' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            <Shield size={13} color={timer.autoLockGuard ? '#2dd4a0' : '#555b68'} />
-            <span style={{ fontSize: 12, color: '#a1a8b6' }}>
-              Auto-block distractions while running
-            </span>
+        <div className="row-between focus-autolock-row">
+          <div className="focus-autolock-label">
+            <Shield size={13} color={timer.autoLockGuard ? 'var(--mint)' : 'var(--text-muted)'} />
+            <span className="focus-autolock-text">Auto-block distractions while running</span>
           </div>
           <button
             type="button"
             aria-label="Toggle auto-block distractions while running"
             className={`toggle ${timer.autoLockGuard ? 'on' : ''}`}
-            onClick={() => onConfig({ autoLockGuard: !timer.autoLockGuard })}
+            onClick={() => actions.setTimerConfig({ autoLockGuard: !timer.autoLockGuard })}
           />
         </div>
 
-        <div style={{ display: 'flex', gap: 7, width: '100%' }}>
+        <div className="focus-controls-row">
           {timer.running ? (
-            <button type="button" className="btn" style={{ flex: 1, height: 36 }} onClick={onPause}>
+            <button type="button" className="btn focus-btn-primary" onClick={actions.pauseTimer}>
               <Pause size={13} />
               Pause
             </button>
           ) : (
             <button
               type="button"
-              className="btn btn-primary"
-              style={{ flex: 1, height: 36 }}
-              onClick={onStart}
+              className="btn btn-primary focus-btn-primary"
+              onClick={() => actions.startTimer()}
             >
               <Play size={13} />
               {timer.elapsedSeconds > 0 ? 'Resume' : 'Start Focus'}
@@ -182,9 +163,8 @@ export function FocusView({
           )}
           <button
             type="button"
-            className="btn"
-            style={{ height: 36 }}
-            onClick={onStopAndLog}
+            className="btn focus-btn-action"
+            onClick={actions.stopAndLogTimer}
             disabled={timer.elapsedSeconds < 5}
             title="Finish and log session"
           >
@@ -193,9 +173,8 @@ export function FocusView({
           </button>
           <button
             type="button"
-            className="btn"
-            style={{ width: 36, height: 36, padding: 0 }}
-            onClick={onReset}
+            className="btn focus-btn-icon"
+            onClick={actions.resetTimer}
             disabled={timer.elapsedSeconds === 0 && !timer.running}
             title="Reset timer"
           >

@@ -135,7 +135,7 @@ export function LockdownHero({
               <span>{formatDurationLabel(lockDuration)}</span>
               <span>·</span>
               <span>{strictMode ? 'Strict' : 'Standard'}</span>
-              <SlidersHorizontal size={10} style={{ marginLeft: 2, opacity: 0.7 }} />
+              <SlidersHorizontal size={10} className="lockdown-config-icon" />
             </div>
           </div>
         </button>
