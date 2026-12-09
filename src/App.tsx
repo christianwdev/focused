@@ -51,6 +51,7 @@ export function App() {
   });
 
   const { morph, handleSetViewMode } = useWindowMorph({
+    miniPlacement,
     onBeforeCollapse: handleBeforeCollapse,
     onStateUpdated: setState,
   });

@@ -83,6 +83,12 @@
   right: 0;
 }
 
+.morph-stage.corner-bottom-left .morph-mini-layer,
+.morph-stage.corner-bottom-right .morph-mini-layer {
+  top: auto;
+  bottom: 0;
+}
+
 .morph-full-layer {
   transition:
     opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1),

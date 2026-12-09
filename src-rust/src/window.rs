@@ -117,6 +117,15 @@ impl WindowGeometry {
         if !view_mode.is_compact() || self.mini_expanded {
             return None;
         }
+        // Ignore queued `Moved` events while an async collapse from expanded (220px -> 64px)
+        // is still in flight; otherwise the old expanded top edge can briefly flip direction to Down.
+        let scale = window.scale_factor();
+        let collapsed_h = (MINI_H_COLLAPSED * scale).round() as i32;
+        if let Some((_, _, _, cur_h)) = win32::get_window_rect_px(hwnd) {
+            if cur_h > collapsed_h + 4 {
+                return None;
+            }
+        }
         let prev = self.last_mini_direction;
         let next = self.current_mini_direction(window, hwnd);
         if next != prev {

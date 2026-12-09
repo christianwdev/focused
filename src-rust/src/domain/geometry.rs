@@ -68,8 +68,9 @@ pub fn compute_mini_drawer_bounds(
         let dir = preferred_mini_drawer_direction(window, work, collapsed_h, expanded_h, pad);
         match dir {
             MiniDrawerDirection::Up => {
-                let bottom_y = window.y + window.height;
-                let max_y = (work.bottom - expanded_h - pad).max(work.top + pad);
+                // Keep the user's bottom edge pixel-locked even when parked flush against the taskbar.
+                let bottom_y = (window.y + window.height).min(work.bottom);
+                let max_y = (work.bottom - expanded_h).max(work.top + pad);
                 let new_y = (bottom_y - expanded_h).clamp(work.top + pad, max_y);
                 (Some((clamped_x, new_y)), MiniDrawerDirection::Up)
             }
@@ -85,8 +86,8 @@ pub fn compute_mini_drawer_bounds(
             }
         }
     } else if was_opened_up {
-        let bottom_y = window.y + window.height;
-        let max_y = (work.bottom - collapsed_h - pad).max(work.top + pad);
+        let bottom_y = (window.y + window.height).min(work.bottom);
+        let max_y = (work.bottom - collapsed_h).max(work.top + pad);
         let new_y = (bottom_y - collapsed_h).clamp(work.top + pad, max_y);
         let next_rect = PixelRect {
             x: clamped_x,

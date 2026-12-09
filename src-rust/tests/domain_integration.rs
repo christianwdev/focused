@@ -868,4 +868,41 @@ fn mini_drawer_opens_upward_when_near_bottom_and_pins_bottom_edge() {
     );
     assert_eq!(back_pos, Some((1500, 968)));
     assert_eq!(back_dir, MiniDrawerDirection::Up);
+
+    // 3. Pill parked completely flush against the taskbar (bottom == work.bottom) keeps 0px drift.
+    let flush_pill = PixelRect {
+        x: 1500,
+        y: work.bottom - collapsed_h,
+        width: target_w,
+        height: collapsed_h,
+    };
+    let (flush_up_pos, flush_up_dir) = compute_mini_drawer_bounds(
+        flush_pill,
+        work,
+        target_w,
+        collapsed_h,
+        expanded_h,
+        true,
+        false,
+        pad,
+    );
+    assert_eq!(flush_up_dir, MiniDrawerDirection::Up);
+    assert_eq!(flush_up_pos, Some((1500, work.bottom - expanded_h)));
+    let (flush_back_pos, flush_back_dir) = compute_mini_drawer_bounds(
+        PixelRect {
+            x: 1500,
+            y: work.bottom - expanded_h,
+            width: target_w,
+            height: expanded_h,
+        },
+        work,
+        target_w,
+        collapsed_h,
+        expanded_h,
+        false,
+        true,
+        pad,
+    );
+    assert_eq!(flush_back_pos, Some((1500, work.bottom - collapsed_h)));
+    assert_eq!(flush_back_dir, MiniDrawerDirection::Up);
 }

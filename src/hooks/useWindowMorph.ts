@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AppState, CornerAnchor, ViewMode } from '../../shared/types';
+import type { AppState, CornerAnchor, MiniPlacement, ViewMode } from '../../shared/types';
 import { getFocusedApi } from '../bridge/focusedApi';
 
 const DEFAULT_COMPACT_HEIGHT_PX = 56;
@@ -18,11 +18,16 @@ export interface MorphState {
 }
 
 interface UseWindowMorphOptions {
+  miniPlacement: MiniPlacement;
   onBeforeCollapse: () => void;
   onStateUpdated: (next: AppState) => void;
 }
 
-export function useWindowMorph({ onBeforeCollapse, onStateUpdated }: UseWindowMorphOptions) {
+export function useWindowMorph({
+  miniPlacement,
+  onBeforeCollapse,
+  onStateUpdated,
+}: UseWindowMorphOptions) {
   const [morph, setMorph] = useState<MorphState | null>(null);
   const morphTimerRef = useRef<number | null>(null);
 
@@ -41,9 +46,10 @@ export function useWindowMorph({ onBeforeCollapse, onStateUpdated }: UseWindowMo
         morphTimerRef.current = null;
       }
 
-      // Always anchor morph to top-left so Windows DWM DirectComposition swapchain origin
-      // stays pixel-locked (SWP_NOMOVE) with zero 1-frame crop/jump glitch on resize.
-      const corner: CornerAnchor = 'top-left';
+      // Shrinking to compact ALWAYS anchors top-left so Windows DWM stays pixel-locked (SWP_NOMOVE).
+      // Expanding from a bottom-parked pill anchors bottom-left so the HUD rises from the pill.
+      const corner: CornerAnchor =
+        mode === 'full' && miniPlacement === 'up' ? 'bottom-left' : 'top-left';
 
       if (mode !== 'full') {
         const fullW = Math.max(360, window.innerWidth || 420);
@@ -158,7 +164,7 @@ export function useWindowMorph({ onBeforeCollapse, onStateUpdated }: UseWindowMo
         }
       }
     },
-    [onBeforeCollapse, onStateUpdated],
+    [miniPlacement, onBeforeCollapse, onStateUpdated],
   );
 
   return { morph, handleSetViewMode };

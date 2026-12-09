@@ -7,6 +7,8 @@ import { MiniHeroBar } from './compact/MiniHeroBar';
 import { MiniQueueDrawer } from './compact/MiniQueueDrawer';
 
 const DRAWER_CLOSE_DELAY_MS = 205;
+const DRAWER_RESIZE_FALLBACK_MS = 65;
+const EXPANDED_READY_HEIGHT_PX = 150;
 const COMPLETE_ANIMATION_MS = 500;
 const DEFAULT_MINI_HEIGHT_PX = 56;
 const SECONDS_PER_MINUTE = 60;
@@ -51,10 +53,48 @@ export function CompactChecklist() {
     }
 
     if (effectiveOpen) {
-      onSetMiniExpanded(true).catch(console.error);
-      const raf = window.requestAnimationFrame(() => setDrawerOpened(true));
+      let started = false;
+      let rafId = 0;
+      let fallbackId = 0;
 
-      return () => window.cancelAnimationFrame(raf);
+      const startOpenTransition = () => {
+        if (started) return;
+        started = true;
+        window.removeEventListener('resize', onExpandResize);
+
+        if (fallbackId) {
+          window.clearTimeout(fallbackId);
+          fallbackId = 0;
+        }
+
+        // Wait one frame after the OS window reaches 220px so bottom-anchored open-up layout
+        // commits cleanly before starting the drawer's 0fr -> 1fr CSS grid transition.
+        rafId = window.requestAnimationFrame(() => setDrawerOpened(true));
+      };
+
+      const onExpandResize = () => {
+        if (window.innerHeight >= EXPANDED_READY_HEIGHT_PX) {
+          startOpenTransition();
+        }
+      };
+
+      onSetMiniExpanded(true).catch(console.error);
+
+      if (window.innerHeight >= EXPANDED_READY_HEIGHT_PX) {
+        startOpenTransition();
+      } else {
+        window.addEventListener('resize', onExpandResize);
+        fallbackId = window.setTimeout(startOpenTransition, DRAWER_RESIZE_FALLBACK_MS);
+      }
+
+      return () => {
+        started = true;
+        window.removeEventListener('resize', onExpandResize);
+
+        if (fallbackId) window.clearTimeout(fallbackId);
+
+        if (rafId) window.cancelAnimationFrame(rafId);
+      };
     }
 
     const id = window.setTimeout(() => {
