@@ -50,7 +50,7 @@ interface MorphState {
 export const App: React.FC = () => {
   const [state, setState] = useState<AppState | null>(null);
   const [tab, setTab] = useState<Tab>('tasks');
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'account' | 'general' | null>(null);
   const [focusMenuOpen, setFocusMenuOpen] = useState(false);
   const [morph, setMorph] = useState<MorphState | null>(null);
   const [syncConfig, setSyncConfig] = useState<SyncConfig | null>(null);
@@ -278,7 +278,7 @@ export const App: React.FC = () => {
       const fullW = Math.max(360, window.innerWidth || 420);
       const fullH = Math.max(460, window.innerHeight || 680);
       setFocusMenuOpen(false);
-      setSettingsOpen(false);
+      setSettingsTab(null);
       setMorph({
         direction: 'to-compact',
         stage: 'start',
@@ -465,35 +465,37 @@ export const App: React.FC = () => {
         </div>
 
         <div className="titlebar-controls">
-          {syncConfig?.sessionToken && (
-            <button
-              type="button"
-              className={`icon-btn ${syncStatus === 'synced' ? 'active' : ''}`}
-              onClick={() => setSettingsOpen(true)}
-              title={
-                syncStatus === 'synced'
+          <button
+            type="button"
+            className={`icon-btn ${syncConfig?.sessionToken && syncStatus === 'synced' ? 'active' : ''}`}
+            onClick={() => setSettingsTab('account')}
+            title={
+              !syncConfig?.sessionToken
+                ? 'Sign in to Cloud Sync'
+                : syncStatus === 'synced'
                   ? `Synced · ${syncConfig.email ?? 'account'}`
                   : syncStatus === 'syncing'
                     ? 'Syncing...'
                     : `Sync ${syncStatus}`
-              }
-            >
-              <Cloud
-                size={13}
-                color={
-                  syncStatus === 'offline'
+            }
+          >
+            <Cloud
+              size={13}
+              color={
+                !syncConfig?.sessionToken
+                  ? undefined
+                  : syncStatus === 'offline'
                     ? '#f5a524'
                     : syncStatus === 'synced'
                       ? '#2dd4a0'
                       : undefined
-                }
-              />
-            </button>
-          )}
+              }
+            />
+          </button>
           <button
             type="button"
             className="icon-btn"
-            onClick={() => setSettingsOpen(true)}
+            onClick={() => setSettingsTab('general')}
             title="Settings"
           >
             <Settings size={13} />
@@ -784,14 +786,15 @@ export const App: React.FC = () => {
         </div>
       </div>
 
-      {settingsOpen && (
+      {settingsTab && (
         <SettingsModal
+          initialTab={settingsTab}
           settings={state.settings}
           strictLockActive={state.lockdown.active && state.lockdown.strictMode}
           syncConfig={syncConfig}
           syncStatus={syncStatus}
           syncError={syncError}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => setSettingsTab(null)}
           onUpdate={async patch => setState(await window.lockin.updateSettings(patch))}
           onOpenDataFolder={() => window.lockin.openDataFolder()}
           onAuth={async (mode, serverUrl, email, password) => {
@@ -817,7 +820,7 @@ export const App: React.FC = () => {
           onQuit={async () => {
             const res = await window.lockin.quitApp(false);
             if (!res.ok && res.error) {
-              setSettingsOpen(false);
+              setSettingsTab(null);
               setToast({ kind: 'error', text: res.error });
             }
           }}
