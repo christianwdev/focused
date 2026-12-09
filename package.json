@@ -1,0 +1,38 @@
+{
+  "name": "focused",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "description": "Lightweight native Windows always-on-top checklist, focus timer, distraction guard, and cloud sync",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "lint": "bun --bun oxlint --type-aware",
+    "lint:fix": "bun --bun oxlint --type-aware --fix",
+    "format": "bun --bun oxfmt",
+    "format:check": "bun --bun oxfmt --check",
+    "knip": "knip",
+    "check": "bun run lint && bun run format:check && bun run typecheck && bun run knip",
+    "build:renderer": "vite build",
+    "build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1",
+    "deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Deploy"
+  },
+  "dependencies": {
+    "lucide-react": "^0.469.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "knip": "6.43.0",
+    "oxfmt": "0.75.0",
+    "oxlint": "1.90.0",
+    "oxlint-tsgolint": "7.0.2005",
+    "typescript": "7.0.2",
+    "vite": "^6.0.6"
+  }
+}

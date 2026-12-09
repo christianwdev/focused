@@ -1,0 +1,12 @@
+node_modules/
+dist/
+src-rust/target/
+src-rust/llvm-dlltool.exe
+Focused.exe
+LockIn.exe
+WebView2Loader.dll
+*.WebView2/
+*.zip
+.env
+.env.local
+*.log

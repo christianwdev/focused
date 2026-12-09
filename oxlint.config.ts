@@ -1,0 +1,58 @@
+import { defineConfig } from 'oxlint';
+
+export default defineConfig({
+  categories: {
+    correctness: 'error',
+    suspicious: 'error',
+  },
+  plugins: ['eslint', 'typescript', 'oxc', 'import', 'promise', 'unicorn'],
+  env: {
+    builtin: true,
+    node: true,
+  },
+  ignorePatterns: ['**/node_modules/**', 'src-rust/**', 'dist/**'],
+  rules: {
+    'import/no-unassigned-import': 'off',
+    'eslint/no-extra-boolean-cast': ['error', { enforceForInnerExpressions: true }],
+    'eslint/no-new-wrappers': 'error',
+    'eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }],
+    'eslint/prefer-object-spread': 'error',
+    'eslint/eqeqeq': 'error',
+    'eslint/no-underscore-dangle': ['error', { allow: ['_id'] }],
+    'typescript/consistent-type-imports': 'error',
+    'typescript/no-explicit-any': 'error',
+    'typescript/no-non-null-assertion': 'error',
+    'unicorn/prefer-node-protocol': 'error',
+    'typescript/no-floating-promises': 'error',
+    'typescript/no-misused-promises': 'error',
+    'typescript/await-thenable': 'error',
+    'typescript/no-unsafe-argument': 'error',
+    'typescript/no-unsafe-assignment': 'error',
+    'typescript/no-unsafe-call': 'error',
+    'typescript/no-unsafe-member-access': 'error',
+    'typescript/no-unsafe-return': 'error',
+    'typescript/no-unsafe-type-assertion': 'error',
+    'typescript/no-unnecessary-type-assertion': 'error',
+    'typescript/restrict-template-expressions': 'error',
+    'typescript/switch-exhaustiveness-check': 'error',
+    'typescript/prefer-promise-reject-errors': 'error',
+    'typescript/only-throw-error': 'error',
+    'typescript/no-base-to-string': 'error',
+  },
+  overrides: [
+    {
+      files: ['src/**/*.{ts,tsx}'],
+      plugins: ['eslint', 'typescript', 'oxc', 'import', 'promise', 'unicorn', 'react', 'jsx-a11y'],
+      env: {
+        builtin: true,
+        browser: true,
+      },
+      rules: {
+        'react/react-in-jsx-scope': 'off',
+        'jsx-a11y/click-events-have-key-events': 'off',
+        'jsx-a11y/no-static-element-interactions': 'off',
+        'jsx-a11y/no-autofocus': 'off',
+      },
+    },
+  ],
+});
