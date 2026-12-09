@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   AppWindow,
@@ -11,6 +11,7 @@ import {
   Lock,
   Plus,
   RefreshCw,
+  Search,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -59,7 +60,7 @@ const LOCKDOWN_PRESETS = [
 ];
 
 const APP_LIMIT_OPTIONS: { label: string; value: number | null; danger?: boolean }[] = [
-  { label: 'Focus only', value: null },
+  { label: 'Focus', value: null },
   { label: '15m', value: 15 },
   { label: '30m', value: 30 },
   { label: '1h', value: 60 },
@@ -98,6 +99,12 @@ function formatDurationLabel(mins: number): string {
   return `${String(mins)}m`;
 }
 
+function appRulePillLabel(appItem: GuardedApp): string {
+  if (appItem.dailyLimitMinutes === 0) return 'Always';
+  if (appItem.dailyLimitMinutes === null) return 'Focus';
+  return `${formatDurationLabel(appItem.dailyLimitMinutes)}/d`;
+}
+
 export const GuardView: React.FC<GuardViewProps> = ({
   state,
   onError,
@@ -118,19 +125,20 @@ export const GuardView: React.FC<GuardViewProps> = ({
   const [nowMs, setNowMs] = useState(Date.now());
   const [syncingHosts, setSyncingHosts] = useState(false);
 
-  const [showAddApp, setShowAddApp] = useState(false);
-  const [showCustomExe, setShowCustomExe] = useState(false);
-  const [customName, setCustomName] = useState('');
-  const [customExe, setCustomExe] = useState('');
+  const [newDomain, setNewDomain] = useState('');
+  const [appQuery, setAppQuery] = useState('');
+  const [appPickerOpen, setAppPickerOpen] = useState(false);
   const [runningApps, setRunningApps] = useState<RunningProcessInfo[]>([]);
   const [scanning, setScanning] = useState(false);
-
-  const [newDomain, setNewDomain] = useState('');
+  const [expandedAppId, setExpandedAppId] = useState<string | null>(null);
   const [recentOpen, setRecentOpen] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [overrideCountdown, setOverrideCountdown] = useState(20);
   const [overrideInput, setOverrideInput] = useState('');
+
+  const appPickerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 1000);
@@ -146,6 +154,28 @@ export const GuardView: React.FC<GuardViewProps> = ({
     }, 1000);
     return () => clearInterval(id);
   }, [overrideOpen]);
+
+  useEffect(() => {
+    if (!appPickerOpen) return undefined;
+    const onDown = (e: MouseEvent) => {
+      if (
+        appPickerRef.current &&
+        e.target instanceof Node &&
+        !appPickerRef.current.contains(e.target)
+      ) {
+        setAppPickerOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAppPickerOpen(false);
+    };
+    window.addEventListener('mousedown', onDown, true);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('mousedown', onDown, true);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [appPickerOpen]);
 
   const lockdownRemainingSec =
     state.lockdown.active && state.lockdown.endsAt
@@ -174,22 +204,6 @@ export const GuardView: React.FC<GuardViewProps> = ({
     }
   };
 
-  const handleCustomAddApp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!customExe.trim()) return;
-    const ok = await onAddApp({
-      name: customName.trim() || customExe.replace(/\.exe$/i, ''),
-      processName: customExe.trim(),
-      dailyLimitMinutes: null,
-      blockDuringFocus: true,
-    });
-    if (ok) {
-      setCustomName('');
-      setCustomExe('');
-      setShowCustomExe(false);
-    }
-  };
-
   const handleAddSite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newDomain.trim()) return;
@@ -201,12 +215,93 @@ export const GuardView: React.FC<GuardViewProps> = ({
     if (ok) setNewDomain('');
   };
 
+  const handleAddTypedApp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = appQuery.trim();
+    if (!raw) return;
+
+    const lower = raw.toLowerCase();
+    const matchedPreset = QUICK_APP_PRESETS.find(
+      p => p.name.toLowerCase() === lower || p.processName.toLowerCase() === lower,
+    );
+    if (matchedPreset) {
+      const ok = await onAddApp({
+        name: matchedPreset.name,
+        processName: matchedPreset.processName,
+        extraProcesses: matchedPreset.extraProcesses,
+        skipIfRunning: matchedPreset.skipIfRunning,
+        safeNote: matchedPreset.safeNote,
+        dailyLimitMinutes: matchedPreset.limit,
+        blockDuringFocus: true,
+      });
+      if (ok) {
+        setAppQuery('');
+        setAppPickerOpen(false);
+      }
+      return;
+    }
+
+    const matchedRunning = runningApps.find(
+      r => r.displayName.toLowerCase() === lower || r.processName.toLowerCase() === lower,
+    );
+    if (matchedRunning) {
+      const ok = await onAddApp({
+        name: matchedRunning.displayName,
+        processName: matchedRunning.processName,
+        dailyLimitMinutes: null,
+        blockDuringFocus: true,
+      });
+      if (ok) {
+        setAppQuery('');
+        setAppPickerOpen(false);
+      }
+      return;
+    }
+
+    const ok = await onAddApp({
+      name: raw.replace(/\.exe$/i, ''),
+      processName: raw,
+      dailyLimitMinutes: null,
+      blockDuringFocus: true,
+    });
+    if (ok) {
+      setAppQuery('');
+      setAppPickerOpen(false);
+    }
+  };
+
   const handleSyncHosts = async (mode: 'apply' | 'clear') => {
     setSyncingHosts(true);
     try {
       await onSyncHosts(mode);
     } finally {
       setSyncingHosts(false);
+    }
+  };
+
+  const handleBulkSites = async (enable: boolean) => {
+    setBulkBusy(true);
+    try {
+      for (const site of state.guardedSites) {
+        if (site.enabled !== enable) {
+          await onUpdateSite(site.id, { enabled: enable });
+        }
+      }
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleBulkApps = async (enable: boolean) => {
+    setBulkBusy(true);
+    try {
+      for (const appItem of state.guardedApps) {
+        if (appItem.enabled !== enable) {
+          await onUpdateApp(appItem.id, { enabled: enable });
+        }
+      }
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -225,9 +320,27 @@ export const GuardView: React.FC<GuardViewProps> = ({
     p => !existingProcesses.has(p.processName.toLowerCase()),
   );
 
+  const normalizedQuery = appQuery.trim().toLowerCase();
+  const filteredRunningApps = runningApps.filter(proc => {
+    if (existingProcesses.has(proc.processName.toLowerCase())) return false;
+    if (!normalizedQuery) return true;
+    return (
+      proc.displayName.toLowerCase().includes(normalizedQuery) ||
+      proc.processName.toLowerCase().includes(normalizedQuery)
+    );
+  });
+
+  const handleStartLockdownClick = async () => {
+    if (totalEnabled === 0) {
+      onError('Enable at least one website or app rule below before starting Lockdown.');
+      return;
+    }
+    await onStartLockdown(lockDuration, strictMode);
+  };
+
   return (
     <>
-      {/* HARD LOCKDOWN HERO */}
+      {/* HARD LOCKDOWN BAR */}
       {state.lockdown.active ? (
         <div className="lockdown-active-box">
           <div className="row-between">
@@ -303,14 +416,8 @@ export const GuardView: React.FC<GuardViewProps> = ({
 
             <button
               type="button"
-              className="btn btn-sm btn-danger guard-lock-cta"
-              disabled={totalEnabled === 0}
-              title={
-                totalEnabled === 0
-                  ? 'Enable at least one website or app rule below first'
-                  : `Lock down for ${formatDurationLabel(lockDuration)}`
-              }
-              onClick={() => void onStartLockdown(lockDuration, strictMode)}
+              className={`btn btn-sm ${totalEnabled > 0 ? 'btn-danger' : 'btn-danger-soft'} guard-lock-cta`}
+              onClick={() => void handleStartLockdownClick()}
             >
               <ShieldAlert size={12} />
               Lock {formatDurationLabel(lockDuration)}
@@ -374,54 +481,6 @@ export const GuardView: React.FC<GuardViewProps> = ({
       {/* WEBSITES TAB */}
       {subTab === 'sites' && (
         <>
-          <div className="guard-strip">
-            <div className="guard-strip-left">
-              <ShieldCheck size={13} color="#2dd4a0" />
-              <div className="guard-strip-text">
-                <span className="guard-strip-title">Tab Guard</span>
-                <span className="guard-strip-sub">
-                  {state.settings.hostsBlockingSynced
-                    ? 'Browser tabs + OS hosts active'
-                    : 'Zero-admin tab guard active'}
-                </span>
-              </div>
-            </div>
-
-            <div className="guard-strip-actions">
-              <button
-                type="button"
-                className={`guard-mini-btn ${state.settings.hostsBlockingSynced ? 'synced' : ''}`}
-                disabled={syncingHosts || enabledSitesCount === 0}
-                title="Write enabled sites to Windows hosts file for full OS-level network blocking (prompts UAC)"
-                onClick={() => void handleSyncHosts('apply')}
-              >
-                {syncingHosts ? (
-                  <Loader2 size={10} className="spin" />
-                ) : state.settings.hostsBlockingSynced ? (
-                  <Check size={10} strokeWidth={2.5} />
-                ) : (
-                  <Shield size={10} />
-                )}
-                {syncingHosts
-                  ? 'Syncing'
-                  : state.settings.hostsBlockingSynced
-                    ? 'Hosts Synced'
-                    : 'OS Hosts'}
-              </button>
-              {state.settings.hostsBlockingSynced && (
-                <button
-                  type="button"
-                  className="guard-mini-btn danger"
-                  disabled={syncingHosts}
-                  title="Remove Focused entries from Windows hosts file"
-                  onClick={() => void handleSyncHosts('clear')}
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-          </div>
-
           <form onSubmit={e => void handleAddSite(e)} className="guard-add-bar">
             <Globe size={13} className="guard-add-icon" />
             <input
@@ -458,6 +517,26 @@ export const GuardView: React.FC<GuardViewProps> = ({
             </div>
           )}
 
+          {state.guardedSites.length > 0 && (
+            <div className="guard-list-header">
+              <span>
+                {enabledSitesCount} of {state.guardedSites.length} active · tap pill to switch mode
+              </span>
+              {!strictActive && (
+                <button
+                  type="button"
+                  className="guard-bulk-btn"
+                  disabled={bulkBusy}
+                  onClick={() =>
+                    void handleBulkSites(enabledSitesCount < state.guardedSites.length)
+                  }
+                >
+                  {enabledSitesCount < state.guardedSites.length ? 'Enable all' : 'Pause all'}
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="surface-group">
             {state.guardedSites.length === 0 ? (
               <div className="empty-state">No websites guarded yet. Add a domain above.</div>
@@ -465,73 +544,116 @@ export const GuardView: React.FC<GuardViewProps> = ({
               state.guardedSites.map(site => (
                 <div
                   key={site.id}
-                  className={`guard-list-row ${site.enabled ? 'is-enabled' : 'is-disabled'}`}
+                  className={`guard-compact-row ${site.enabled ? 'is-enabled' : 'is-disabled'}`}
                 >
-                  <div className="row-between">
-                    <div className="guard-item-info">
-                      <div className="guard-item-title-row">
-                        <span className="guard-item-name">{site.name}</span>
-                        {site.enabled && site.alwaysBlock && (
-                          <span className="badge-locked">24/7</span>
-                        )}
-                      </div>
-                      <div className="guard-item-sub tabular">{site.domains[0]}</div>
-                    </div>
-
-                    <div className="guard-row-controls">
-                      {!strictActive && (
-                        <button
-                          type="button"
-                          className="icon-btn danger guard-del-btn"
-                          onClick={() => void onDeleteSite(site.id)}
-                          title="Remove site"
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className={`toggle ${site.enabled ? 'on' : ''}`}
-                        disabled={strictActive && site.enabled}
-                        title={
-                          strictActive && site.enabled
-                            ? 'Locked during Strict Lockdown'
-                            : site.enabled
-                              ? 'Disable rule'
-                              : 'Enable rule'
-                        }
-                        onClick={() => void onUpdateSite(site.id, { enabled: !site.enabled })}
-                      />
-                    </div>
+                  <div className="guard-item-info">
+                    <span className="guard-item-name">{site.name}</span>
+                    <span className="guard-item-sub tabular">{site.domains[0]}</span>
                   </div>
 
-                  {site.enabled && (
-                    <div className="guard-mode-rail">
+                  <div className="guard-row-controls">
+                    {!strictActive && (
                       <button
                         type="button"
-                        className={`guard-mode-btn ${!site.alwaysBlock ? 'active mint' : ''}`}
+                        className="icon-btn danger guard-del-btn"
+                        onClick={() => void onDeleteSite(site.id)}
+                        title="Remove site"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    )}
+
+                    {site.enabled && (
+                      <button
+                        type="button"
                         disabled={strictActive}
+                        className={`guard-inline-pill ${site.alwaysBlock ? 'danger' : 'mint'}`}
+                        title={
+                          site.alwaysBlock
+                            ? 'Blocking 24/7 — click to switch to Focus & Lockdown only'
+                            : 'Blocking during Focus & Lockdown — click to switch to Always Block'
+                        }
                         onClick={() =>
-                          void onUpdateSite(site.id, { alwaysBlock: false, blockDuringFocus: true })
+                          void onUpdateSite(site.id, {
+                            alwaysBlock: !site.alwaysBlock,
+                            blockDuringFocus: true,
+                          })
                         }
                       >
-                        <Clock size={10} />
-                        Focus &amp; Lockdown
+                        {site.alwaysBlock ? <Lock size={9} /> : <Clock size={9} />}
+                        {site.alwaysBlock ? 'Always' : 'Focus'}
                       </button>
-                      <button
-                        type="button"
-                        className={`guard-mode-btn ${site.alwaysBlock ? 'active danger' : ''}`}
-                        disabled={strictActive}
-                        onClick={() => void onUpdateSite(site.id, { alwaysBlock: true })}
-                      >
-                        <Lock size={10} />
-                        Always Block
-                      </button>
-                    </div>
-                  )}
+                    )}
+
+                    <button
+                      type="button"
+                      className={`toggle ${site.enabled ? 'on' : ''}`}
+                      disabled={strictActive && site.enabled}
+                      title={
+                        strictActive && site.enabled
+                          ? 'Locked during Strict Lockdown'
+                          : site.enabled
+                            ? 'Disable rule'
+                            : 'Enable rule'
+                      }
+                      onClick={() => void onUpdateSite(site.id, { enabled: !site.enabled })}
+                    />
+                  </div>
                 </div>
               ))
             )}
+          </div>
+
+          <div className="guard-strip">
+            <div className="guard-strip-left">
+              <ShieldCheck size={13} color="#2dd4a0" />
+              <div className="guard-strip-text">
+                <span className="guard-strip-title">
+                  {state.settings.hostsBlockingSynced
+                    ? 'Tab Guard + OS Hosts Active'
+                    : 'Tab Guard Active'}
+                </span>
+                <span className="guard-strip-sub">
+                  {state.settings.hostsBlockingSynced
+                    ? 'Network-level blocking synced to Windows hosts'
+                    : 'Zero-admin browser guard · sync OS hosts for deeper blocking'}
+                </span>
+              </div>
+            </div>
+
+            <div className="guard-strip-actions">
+              <button
+                type="button"
+                className={`guard-mini-btn ${state.settings.hostsBlockingSynced ? 'synced' : ''}`}
+                disabled={syncingHosts || enabledSitesCount === 0}
+                title="Write enabled sites to Windows hosts file for OS-level network blocking (prompts UAC)"
+                onClick={() => void handleSyncHosts('apply')}
+              >
+                {syncingHosts ? (
+                  <Loader2 size={10} className="spin" />
+                ) : state.settings.hostsBlockingSynced ? (
+                  <Check size={10} strokeWidth={2.5} />
+                ) : (
+                  <Shield size={10} />
+                )}
+                {syncingHosts
+                  ? 'Syncing'
+                  : state.settings.hostsBlockingSynced
+                    ? 'Re-sync'
+                    : 'OS Hosts'}
+              </button>
+              {state.settings.hostsBlockingSynced && (
+                <button
+                  type="button"
+                  className="guard-mini-btn danger"
+                  disabled={syncingHosts}
+                  title="Remove Focused entries from Windows hosts file"
+                  onClick={() => void handleSyncHosts('clear')}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
         </>
       )}
@@ -539,142 +661,141 @@ export const GuardView: React.FC<GuardViewProps> = ({
       {/* APPS TAB */}
       {subTab === 'apps' && (
         <>
-          <div className="section-label">
-            <span>Windows App Guard</span>
-            <button
-              type="button"
-              className={`guard-mini-btn ${showAddApp ? 'active' : ''}`}
-              onClick={() => {
-                const next = !showAddApp;
-                setShowAddApp(next);
-                if (next && runningApps.length === 0) void handleScanRunning();
-              }}
-            >
-              {showAddApp ? <X size={10} /> : <Plus size={10} />}
-              {showAddApp ? 'Close' : 'Add App'}
-            </button>
-          </div>
-
-          {showAddApp && (
-            <div className="guard-add-drawer">
-              {availableAppPresets.length > 0 && (
-                <div className="guard-drawer-section">
-                  <div className="guard-drawer-label">Quick add</div>
-                  <div className="guard-presets-row">
-                    {availableAppPresets.map(p => (
-                      <button
-                        key={p.processName}
-                        type="button"
-                        className="guard-quick-chip"
-                        onClick={() =>
-                          void onAddApp({
-                            name: p.name,
-                            processName: p.processName,
-                            extraProcesses: p.extraProcesses,
-                            skipIfRunning: p.skipIfRunning,
-                            safeNote: p.safeNote,
-                            dailyLimitMinutes: p.limit,
-                            blockDuringFocus: true,
-                          })
-                        }
-                      >
-                        <Plus size={10} />
-                        {p.name}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="guard-drawer-section">
-                <div className="row-between">
-                  <span className="guard-drawer-label">Currently running</span>
-                  <button
-                    type="button"
-                    className="guard-mini-btn"
-                    onClick={() => void handleScanRunning()}
-                    disabled={scanning}
-                  >
-                    <RefreshCw size={10} className={scanning ? 'spin' : ''} />
-                    {scanning ? 'Scanning' : 'Refresh'}
-                  </button>
-                </div>
-
-                {runningApps.length > 0 ? (
-                  <div className="surface-group guard-running-list">
-                    {runningApps.map(proc => {
-                      const alreadyAdded = existingProcesses.has(proc.processName.toLowerCase());
-                      return (
-                        <div key={proc.processName} className="guard-running-row">
-                          <div className="guard-item-info">
-                            <span className="guard-running-name">{proc.displayName}</span>
-                            <span className="guard-item-sub tabular">{proc.processName}</span>
-                          </div>
-                          <button
-                            type="button"
-                            className={`guard-mini-btn ${alreadyAdded ? 'synced' : 'primary'}`}
-                            disabled={alreadyAdded}
-                            onClick={() =>
-                              void onAddApp({
-                                name: proc.displayName,
-                                processName: proc.processName,
-                                dailyLimitMinutes: null,
-                                blockDuringFocus: true,
-                              })
-                            }
-                          >
-                            {alreadyAdded ? (
-                              <>
-                                <Check size={10} />
-                                Added
-                              </>
-                            ) : (
-                              <>
-                                <Plus size={10} />
-                                Guard
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="guard-drawer-empty">
-                    {scanning ? 'Scanning open Windows apps...' : 'No extra apps detected.'}
-                  </div>
-                )}
-              </div>
-
-              {showCustomExe ? (
-                <form onSubmit={e => void handleCustomAddApp(e)} className="guard-custom-form">
-                  <input
-                    className="text-input guard-custom-input"
-                    placeholder="App name"
-                    value={customName}
-                    onChange={e => setCustomName(e.target.value)}
-                  />
-                  <input
-                    className="text-input guard-custom-input"
-                    placeholder="process.exe"
-                    value={customExe}
-                    onChange={e => setCustomExe(e.target.value)}
-                  />
-                  <button
-                    type="submit"
-                    className="btn btn-sm btn-primary"
-                    disabled={!customExe.trim()}
-                  >
-                    Add
-                  </button>
-                </form>
+          <div className="guard-picker-wrap" ref={appPickerRef}>
+            <form onSubmit={e => void handleAddTypedApp(e)} className="guard-add-bar">
+              <Search size={13} className="guard-add-icon" />
+              <input
+                className="guard-add-input"
+                placeholder="Pick open app or type process.exe..."
+                value={appQuery}
+                onFocus={() => {
+                  setAppPickerOpen(true);
+                  if (runningApps.length === 0) void handleScanRunning();
+                }}
+                onChange={e => {
+                  setAppQuery(e.target.value);
+                  setAppPickerOpen(true);
+                }}
+              />
+              {appQuery.trim() ? (
+                <button type="submit" className="btn btn-sm btn-primary guard-add-submit">
+                  <Plus size={12} />
+                  Add
+                </button>
               ) : (
                 <button
                   type="button"
-                  className="guard-custom-toggle"
-                  onClick={() => setShowCustomExe(true)}
+                  className="guard-mini-btn"
+                  title="Scan currently open Windows apps"
+                  onClick={() => {
+                    setAppPickerOpen(true);
+                    void handleScanRunning();
+                  }}
                 >
-                  + Add custom .exe manually
+                  <RefreshCw size={10} className={scanning ? 'spin' : ''} />
+                  {scanning ? 'Scanning' : 'Open apps'}
+                </button>
+              )}
+            </form>
+
+            {appPickerOpen && (
+              <div className="guard-picker-popover">
+                <div className="guard-picker-head">
+                  <span>Open Windows Apps</span>
+                  <button
+                    type="button"
+                    className="guard-picker-close"
+                    onClick={() => setAppPickerOpen(false)}
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+
+                {filteredRunningApps.length > 0 ? (
+                  <div className="guard-running-list">
+                    {filteredRunningApps.map(proc => (
+                      <button
+                        key={proc.processName}
+                        type="button"
+                        className="guard-picker-item"
+                        onClick={() => {
+                          void onAddApp({
+                            name: proc.displayName,
+                            processName: proc.processName,
+                            dailyLimitMinutes: null,
+                            blockDuringFocus: true,
+                          }).then(ok => {
+                            if (ok) {
+                              setAppQuery('');
+                              setAppPickerOpen(false);
+                            }
+                            return undefined;
+                          });
+                        }}
+                      >
+                        <div className="guard-item-info">
+                          <span className="guard-running-name">{proc.displayName}</span>
+                          <span className="guard-item-sub tabular">{proc.processName}</span>
+                        </div>
+                        <span className="guard-picker-add">
+                          <Plus size={11} />
+                          Guard
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="guard-drawer-empty">
+                    {scanning
+                      ? 'Scanning running apps...'
+                      : appQuery.trim()
+                        ? `Press Enter to add "${appQuery.trim()}"`
+                        : 'All open apps are already in your list.'}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {availableAppPresets.length > 0 && (
+            <div className="guard-presets-row">
+              {availableAppPresets.map(p => (
+                <button
+                  key={p.processName}
+                  type="button"
+                  className="guard-quick-chip"
+                  onClick={() =>
+                    void onAddApp({
+                      name: p.name,
+                      processName: p.processName,
+                      extraProcesses: p.extraProcesses,
+                      skipIfRunning: p.skipIfRunning,
+                      safeNote: p.safeNote,
+                      dailyLimitMinutes: p.limit,
+                      blockDuringFocus: true,
+                    })
+                  }
+                >
+                  <Plus size={10} />
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {state.guardedApps.length > 0 && (
+            <div className="guard-list-header">
+              <span>
+                {enabledAppsCount} of {state.guardedApps.length} active · tap pill to set limit
+              </span>
+              {!strictActive && (
+                <button
+                  type="button"
+                  className="guard-bulk-btn"
+                  disabled={bulkBusy}
+                  onClick={() => void handleBulkApps(enabledAppsCount < state.guardedApps.length)}
+                >
+                  {enabledAppsCount < state.guardedApps.length ? 'Enable all' : 'Pause all'}
                 </button>
               )}
             </div>
@@ -682,7 +803,9 @@ export const GuardView: React.FC<GuardViewProps> = ({
 
           <div className="surface-group">
             {state.guardedApps.length === 0 ? (
-              <div className="empty-state">No apps guarded yet. Click Add App above.</div>
+              <div className="empty-state">
+                No apps guarded yet. Pick an open app or preset above.
+              </div>
             ) : (
               state.guardedApps.map(appItem => {
                 const hasCap = appItem.dailyLimitMinutes !== null && appItem.dailyLimitMinutes > 0;
@@ -692,20 +815,25 @@ export const GuardView: React.FC<GuardViewProps> = ({
                   : 0;
                 const isOverLimit = hasCap && appItem.usedSecondsToday >= limitSec;
                 const isAlwaysBlocked = appItem.dailyLimitMinutes === 0;
+                const isExpanded = appItem.enabled && expandedAppId === appItem.id;
 
                 return (
                   <div
                     key={appItem.id}
-                    className={`guard-list-row ${appItem.enabled ? 'is-enabled' : 'is-disabled'}`}
+                    className={`guard-app-block ${appItem.enabled ? 'is-enabled' : 'is-disabled'}`}
                   >
-                    <div className="row-between">
+                    <div className="guard-compact-row">
                       <div className="guard-item-info">
                         <div className="guard-item-title-row">
                           <span className="guard-item-name">{appItem.name}</span>
                           {appItem.safeNote && (
-                            <span className="badge-safe" title={appItem.safeNote}>
+                            <span
+                              className="badge-safe"
+                              title={appItem.safeNote}
+                              style={{ padding: '1px 5px' }}
+                            >
                               <ShieldCheck size={9} />
-                              Vanguard Safe
+                              Safe
                             </span>
                           )}
                           {appItem.isRunningNow && <span className="badge-open">OPEN</span>}
@@ -714,15 +842,13 @@ export const GuardView: React.FC<GuardViewProps> = ({
                           )}
                         </div>
                         <div className="guard-item-sub tabular">
-                          {appItem.processName}
-                          {!appItem.enabled && appItem.dailyLimitMinutes !== null && (
-                            <span>
-                              {' '}
-                              ·{' '}
-                              {appItem.dailyLimitMinutes === 0
-                                ? 'Always blocked'
-                                : `${String(appItem.dailyLimitMinutes)}m/day`}
+                          {hasCap && appItem.enabled ? (
+                            <span className={isOverLimit ? 'guard-budget-over' : ''}>
+                              {formatDurationCompact(appItem.usedSecondsToday)} /{' '}
+                              {formatDurationLabel(appItem.dailyLimitMinutes ?? 0)} today
                             </span>
+                          ) : (
+                            appItem.processName
                           )}
                         </div>
                       </div>
@@ -738,6 +864,30 @@ export const GuardView: React.FC<GuardViewProps> = ({
                             <Trash2 size={12} />
                           </button>
                         )}
+
+                        {appItem.enabled && (
+                          <button
+                            type="button"
+                            className={`guard-inline-pill ${
+                              isAlwaysBlocked ? 'danger' : 'mint'
+                            } ${isExpanded ? 'is-open' : ''}`}
+                            title="Click to configure daily limit & focus rule"
+                            onClick={() =>
+                              setExpandedAppId(prev => (prev === appItem.id ? null : appItem.id))
+                            }
+                          >
+                            {isAlwaysBlocked ? <Lock size={9} /> : <Clock size={9} />}
+                            <span>{appRulePillLabel(appItem)}</span>
+                            <ChevronDown
+                              size={10}
+                              style={{
+                                transform: isExpanded ? 'rotate(180deg)' : undefined,
+                                transition: 'transform 0.14s ease',
+                              }}
+                            />
+                          </button>
+                        )}
+
                         <button
                           type="button"
                           className={`toggle ${appItem.enabled ? 'on' : ''}`}
@@ -749,33 +899,28 @@ export const GuardView: React.FC<GuardViewProps> = ({
                                 ? 'Disable rule'
                                 : 'Enable rule'
                           }
-                          onClick={() =>
-                            void onUpdateApp(appItem.id, { enabled: !appItem.enabled })
-                          }
+                          onClick={() => {
+                            const nextEnabled = !appItem.enabled;
+                            if (!nextEnabled && expandedAppId === appItem.id) {
+                              setExpandedAppId(null);
+                            }
+                            void onUpdateApp(appItem.id, { enabled: nextEnabled });
+                          }}
                         />
                       </div>
                     </div>
 
-                    {appItem.enabled && (
-                      <>
-                        {hasCap && (
-                          <div className="guard-budget-wrap">
-                            <div className="row-between guard-budget-meta">
-                              <span>Daily budget</span>
-                              <span className={`tabular ${isOverLimit ? 'guard-budget-over' : ''}`}>
-                                {formatDurationCompact(appItem.usedSecondsToday)} /{' '}
-                                {formatDurationLabel(appItem.dailyLimitMinutes ?? 0)}
-                              </span>
-                            </div>
-                            <div className="progress-bar">
-                              <div
-                                className={`progress-bar-fill ${usedPct >= 100 ? 'danger' : usedPct >= 75 ? 'warn' : ''}`}
-                                style={{ width: `${usedPct}%` }}
-                              />
-                            </div>
-                          </div>
-                        )}
+                    {appItem.enabled && hasCap && (
+                      <div className="guard-hairline-progress">
+                        <div
+                          className={`progress-bar-fill ${usedPct >= 100 ? 'danger' : usedPct >= 75 ? 'warn' : ''}`}
+                          style={{ width: `${usedPct}%` }}
+                        />
+                      </div>
+                    )}
 
+                    {isExpanded && (
+                      <div className="guard-app-config">
                         <div className="guard-limit-rail">
                           {APP_LIMIT_OPTIONS.map(opt => {
                             const active = appItem.dailyLimitMinutes === opt.value;
@@ -799,26 +944,31 @@ export const GuardView: React.FC<GuardViewProps> = ({
                         </div>
 
                         {hasCap && (
-                          <div className="guard-focus-check-row">
-                            <button
-                              type="button"
-                              disabled={strictActive}
-                              className={`guard-focus-toggle ${appItem.blockDuringFocus ? 'active' : ''}`}
-                              onClick={() =>
-                                void onUpdateApp(appItem.id, {
-                                  blockDuringFocus: !appItem.blockDuringFocus,
-                                })
-                              }
-                            >
-                              <Shield size={10} />
-                              <span>Also block during Focus sessions</span>
-                              <span className="guard-focus-state">
-                                {appItem.blockDuringFocus ? 'On' : 'Off'}
-                              </span>
-                            </button>
+                          <button
+                            type="button"
+                            disabled={strictActive}
+                            className={`guard-focus-toggle ${appItem.blockDuringFocus ? 'active' : ''}`}
+                            onClick={() =>
+                              void onUpdateApp(appItem.id, {
+                                blockDuringFocus: !appItem.blockDuringFocus,
+                              })
+                            }
+                          >
+                            <Shield size={10} />
+                            <span>Also block during Focus sessions</span>
+                            <span className="guard-focus-state">
+                              {appItem.blockDuringFocus ? 'On' : 'Off'}
+                            </span>
+                          </button>
+                        )}
+
+                        {appItem.safeNote && (
+                          <div className="guard-safe-footnote">
+                            <ShieldCheck size={10} />
+                            <span>{appItem.safeNote}</span>
                           </div>
                         )}
-                      </>
+                      </div>
                     )}
                   </div>
                 );
