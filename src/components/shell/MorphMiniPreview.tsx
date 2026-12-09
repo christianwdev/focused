@@ -1,4 +1,4 @@
-import { ChevronDown, Pause, Play } from 'lucide-react';
+import { ChevronDown, Maximize2, Pause, Play } from 'lucide-react';
 import type { TaskItem } from '../../../shared/types';
 import { formatClock } from '../../utils/format';
 import { getMiniProgressColor } from '../../utils/tasks';
@@ -56,6 +56,9 @@ export function MorphMiniPreview({
               <ChevronDown size={12} className="mini-chevron" />
             </span>
           )}
+          <span className="icon-btn mini-expand-btn">
+            <Maximize2 size={11} />
+          </span>
         </div>
 
         <div className="razor-progress">

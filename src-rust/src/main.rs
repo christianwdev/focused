@@ -18,7 +18,8 @@ mod window;
 
 #[cfg(windows)]
 use bridge::{
-    build_webview, handle_ipc_message, push_state_json_to_webview, resolve_ipc, ShellContext,
+    build_mini_drawer_webview, build_webview, handle_ipc_message, push_mini_drawer_state,
+    push_mini_placement, push_state_json_to_webview, resolve_ipc, ShellContext,
 };
 #[cfg(windows)]
 use chrono::Utc;
@@ -46,14 +47,18 @@ use tray::TrayController;
 use win32::Win32GuardExecutor;
 #[cfg(windows)]
 use window::{
-    build_main_window, install_panic_hook, spawn_hotkey_thread, spawn_ticker_thread,
-    toggle_visibility, WindowGeometry,
+    build_main_window, build_mini_drawer_window, install_panic_hook, spawn_hotkey_thread,
+    spawn_ticker_thread, toggle_visibility, WindowGeometry,
 };
 
 #[cfg(windows)]
 #[derive(Debug)]
 pub enum UserEvent {
-    Ipc(String),
+    Ipc {
+        from_drawer: bool,
+        raw: String,
+    },
+    HideMiniDrawer(u64),
     TimerTick,
     GuardTick,
     ToggleVisibility,
@@ -101,7 +106,12 @@ fn main() {
 
     let (window, hwnd) =
         build_main_window(&event_loop, init_mode, init_top, init_opacity, init_locked);
+    let main_window_id = window.id();
     let webview = build_webview(&window, proxy.clone());
+
+    let (drawer_window, drawer_hwnd) =
+        build_mini_drawer_window(&event_loop, init_top, init_opacity);
+    let drawer_webview = build_mini_drawer_webview(&drawer_window, proxy.clone());
 
     window.set_visible(true);
     window.set_focus();
@@ -125,27 +135,77 @@ fn main() {
             }
 
             Event::WindowEvent {
+                window_id,
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                window.set_visible(false);
+                if window_id == main_window_id {
+                    geometry.hide_mini_drawer_now(drawer_hwnd);
+                    let dir = geometry.current_mini_direction(&window, hwnd);
+                    push_mini_drawer_state(&webview, false, dir);
+                    push_mini_drawer_state(&drawer_webview, false, dir);
+                    window.set_visible(false);
+                } else {
+                    geometry.hide_mini_drawer_now(drawer_hwnd);
+                    let dir = geometry.current_mini_direction(&window, hwnd);
+                    push_mini_drawer_state(&webview, false, dir);
+                    push_mini_drawer_state(&drawer_webview, false, dir);
+                }
+            }
+
+            Event::WindowEvent {
+                window_id,
+                event: WindowEvent::Moved(_),
+                ..
+            } if window_id == main_window_id => {
+                let view_mode = lock_state(&state).settings.view_mode;
+                if geometry.is_mini_expanded() {
+                    geometry.hide_mini_drawer_now(drawer_hwnd);
+                    let dir = geometry.current_mini_direction(&window, hwnd);
+                    push_mini_drawer_state(&webview, false, dir);
+                    push_mini_drawer_state(&drawer_webview, false, dir);
+                    push_mini_placement(&webview, dir);
+                } else if let Some(dir) =
+                    geometry.sync_moved_mini_direction(&window, hwnd, view_mode)
+                {
+                    push_mini_placement(&webview, dir);
+                    push_mini_drawer_state(&drawer_webview, false, dir);
+                }
+            }
+
+            Event::UserEvent(UserEvent::HideMiniDrawer(gen)) => {
+                geometry.finish_delayed_hide(gen, drawer_hwnd);
             }
 
             Event::UserEvent(UserEvent::ToggleVisibility | UserEvent::TrayToggleVisible) => {
+                geometry.hide_mini_drawer_now(drawer_hwnd);
+                let dir = geometry.current_mini_direction(&window, hwnd);
+                push_mini_drawer_state(&webview, false, dir);
+                push_mini_drawer_state(&drawer_webview, false, dir);
                 toggle_visibility(&window);
             }
 
             Event::UserEvent(UserEvent::TrayToggleCompact) => {
-                let state_json = {
+                let (state_json, compact_dir) = {
                     let mut s = lock_state(&state);
                     let next_mode = s.settings.view_mode.toggled();
                     s.settings.view_mode = next_mode;
-                    geometry.apply_mode(&window, hwnd, next_mode);
+                    geometry.apply_mode(&window, hwnd, drawer_hwnd, next_mode);
+                    let dir = geometry.current_mini_direction(&window, hwnd);
                     store::save_state(&s);
-                    serde_json::to_string(&*s).ok()
+                    (
+                        serde_json::to_string(&*s).ok(),
+                        (next_mode.is_compact(), dir),
+                    )
                 };
+                push_mini_drawer_state(&webview, false, compact_dir.1);
+                push_mini_drawer_state(&drawer_webview, false, compact_dir.1);
+                if compact_dir.0 {
+                    push_mini_placement(&webview, compact_dir.1);
+                }
                 if let Some(json_str) = state_json {
                     push_state_json_to_webview(&webview, &json_str);
+                    push_state_json_to_webview(&drawer_webview, &json_str);
                 }
             }
 
@@ -154,11 +214,13 @@ fn main() {
                     let mut s = lock_state(&state);
                     s.settings.always_on_top = !s.settings.always_on_top;
                     window.set_always_on_top(s.settings.always_on_top);
+                    drawer_window.set_always_on_top(s.settings.always_on_top);
                     store::save_state(&s);
                     serde_json::to_string(&*s).ok()
                 };
                 if let Some(json_str) = state_json {
                     push_state_json_to_webview(&webview, &json_str);
+                    push_state_json_to_webview(&drawer_webview, &json_str);
                 }
             }
 
@@ -186,12 +248,14 @@ fn main() {
                 };
                 if let Some(json_str) = state_json {
                     push_state_json_to_webview(&webview, &json_str);
+                    push_state_json_to_webview(&drawer_webview, &json_str);
                 }
             }
 
             Event::UserEvent(UserEvent::TrayQuit) => {
                 let s = lock_state(&state);
                 if !is_strict_lock(&s) {
+                    geometry.hide_mini_drawer_now(drawer_hwnd);
                     store::save_state(&s);
                     *control_flow = ControlFlow::Exit;
                 }
@@ -213,6 +277,7 @@ fn main() {
                 };
                 if let Some(json_str) = state_json {
                     push_state_json_to_webview(&webview, &json_str);
+                    push_state_json_to_webview(&drawer_webview, &json_str);
                 }
             }
 
@@ -244,6 +309,7 @@ fn main() {
                 };
                 if let Some(json_str) = state_json {
                     push_state_json_to_webview(&webview, &json_str);
+                    push_state_json_to_webview(&drawer_webview, &json_str);
                 }
             }
 
@@ -271,15 +337,25 @@ fn main() {
                 resolve_ipc(&webview, req_id, &resp);
                 if let Some(json_str) = state_json {
                     push_state_json_to_webview(&webview, &json_str);
+                    push_state_json_to_webview(&drawer_webview, &json_str);
                 }
             }
 
-            Event::UserEvent(UserEvent::Ipc(raw)) => {
+            Event::UserEvent(UserEvent::Ipc { from_drawer, raw }) => {
+                let caller_webview = if from_drawer {
+                    &drawer_webview
+                } else {
+                    &webview
+                };
                 let mut ctx = ShellContext {
                     state: &state,
                     window: &window,
                     hwnd,
                     webview: &webview,
+                    drawer_window: &drawer_window,
+                    drawer_hwnd,
+                    drawer_webview: &drawer_webview,
+                    caller_webview,
                     tray_ctrl: &mut tray_ctrl,
                     geometry: &mut geometry,
                     proxy: &proxy,

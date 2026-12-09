@@ -1,3 +1,4 @@
+use focused::domain::geometry::{PixelRect, WorkArea};
 use focused::domain::guard::GuardExecutor;
 use focused::domain::models::RunningProcessInfo;
 use focused::domain::validation::{
@@ -11,7 +12,8 @@ use std::path::Path;
 use std::process::Command;
 
 use windows_sys::Win32::Foundation::{
-    CloseHandle, GetLastError, BOOL, ERROR_ALREADY_EXISTS, HWND, INVALID_HANDLE_VALUE, LPARAM, RECT,
+    CloseHandle, GetLastError, BOOL, ERROR_ALREADY_EXISTS, HWND, INVALID_HANDLE_VALUE, LPARAM,
+    RECT, SYSTEMTIME,
 };
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
@@ -26,6 +28,7 @@ use windows_sys::Win32::System::Registry::{
     RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY_CURRENT_USER, KEY_SET_VALUE,
     REG_SZ,
 };
+use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 use windows_sys::Win32::System::Threading::{
     CreateMutexW, GetCurrentProcessId, OpenProcess, TerminateProcess, PROCESS_TERMINATE,
 };
@@ -35,7 +38,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SetForegroundWindow,
     SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE,
-    HTCAPTION, LWA_ALPHA, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER,
+    HTCAPTION, HWND_TOP, HWND_TOPMOST, LWA_ALPHA, SWP_ASYNCWINDOWPOS, SWP_HIDEWINDOW,
+    SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
     SW_MINIMIZE, SW_RESTORE, SW_SHOW, WM_NCLBUTTONDOWN, WS_EX_LAYERED,
 };
 
@@ -60,6 +64,19 @@ pub fn set_app_user_model_id(app_id: &str) {
     unsafe {
         let _ = SetCurrentProcessExplicitAppUserModelID(wide.as_ptr());
     }
+}
+
+/// Returns today's local calendar date as `YYYY-MM-DD` using Win32 `GetLocalTime`.
+/// Avoids `chrono::Local` (`windows-link` `raw-dylib` `kernel32.dll`), whose generated import
+/// archive collides with `parking_lot_core`'s `kernel32.dll` `raw-dylib` on `windows-gnu`.
+pub fn local_today_key() -> String {
+    // SAFETY: `GetLocalTime` populates all fields of a valid stack-allocated `SYSTEMTIME`.
+    let st = unsafe {
+        let mut st: SYSTEMTIME = std::mem::zeroed();
+        GetLocalTime(&mut st);
+        st
+    };
+    format!("{:04}-{:02}-{:02}", st.wYear, st.wMonth, st.wDay)
 }
 
 /// Atomically replaces `dst` with `src` on Windows (`MOVEFILE_REPLACE_EXISTING`).
@@ -368,6 +385,25 @@ pub fn get_work_area_px(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
     }
 }
 
+pub fn get_window_and_work_area(hwnd: HWND) -> Option<(PixelRect, WorkArea)> {
+    let (x, y, width, height) = get_window_rect_px(hwnd)?;
+    let (left, top, right, bottom) = get_work_area_px(hwnd)?;
+    Some((
+        PixelRect {
+            x,
+            y,
+            width,
+            height,
+        },
+        WorkArea {
+            left,
+            top,
+            right,
+            bottom,
+        },
+    ))
+}
+
 /// Computes a top-left-anchored, taskbar-safe position ONLY if moving is required to keep
 /// the resized window inside the monitor work area.
 /// Returns `None` (`SWP_NOMOVE`) whenever `(cur_x, cur_y)` already fits — keeping Windows DWM's
@@ -389,6 +425,52 @@ pub fn compute_top_left_safe_pos(hwnd: HWND, target_w: i32, target_h: i32) -> Op
     }
 }
 
+/// Positions and reveals a floating popup window without stealing focus from the active app.
+pub fn show_popup_at(hwnd: HWND, x: i32, y: i32, physical_w: i32, physical_h: i32, topmost: bool) {
+    if hwnd.is_null() || physical_w <= 0 || physical_h <= 0 {
+        return;
+    }
+    let hwnd_raw = hwnd as usize;
+    std::thread::spawn(move || {
+        let z_order = if topmost { HWND_TOPMOST } else { HWND_TOP };
+        let flags = SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS;
+        // SAFETY: `SetWindowPos` with `SWP_ASYNCWINDOWPOS` is thread-safe across threads on
+        // Windows and validates the HWND internally.
+        unsafe {
+            SetWindowPos(
+                hwnd_raw as HWND,
+                z_order,
+                x,
+                y,
+                physical_w,
+                physical_h,
+                flags,
+            );
+        }
+    });
+}
+
+/// Hides a window asynchronously without moving, resizing, or stealing focus.
+pub fn hide_window_async(hwnd: HWND) {
+    if hwnd.is_null() {
+        return;
+    }
+    let hwnd_raw = hwnd as usize;
+    std::thread::spawn(move || {
+        let flags = SWP_NOMOVE
+            | SWP_NOSIZE
+            | SWP_NOZORDER
+            | SWP_NOACTIVATE
+            | SWP_HIDEWINDOW
+            | SWP_ASYNCWINDOWPOS;
+        // SAFETY: `SetWindowPos` with `SWP_ASYNCWINDOWPOS` is thread-safe across threads on
+        // Windows and validates the HWND internally.
+        unsafe {
+            SetWindowPos(hwnd_raw as HWND, std::ptr::null_mut(), 0, 0, 0, 0, flags);
+        }
+    });
+}
+
 /// Performs a single non-blocking Win32 bounds update on a helper thread via `SWP_ASYNCWINDOWPOS`.
 /// All visual motion is performed on the GPU at native refresh rate (120/144Hz) inside our
 /// transparent WebView2 canvas so there is zero OS-window resize stutter or `tao` re-entrancy.
@@ -405,7 +487,10 @@ pub fn set_window_bounds_async(
     std::thread::spawn(move || {
         let mut flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
         let (x, y) = match pos {
-            Some((px, py)) => (px, py),
+            Some((px, py)) => {
+                flags |= SWP_NOCOPYBITS;
+                (px, py)
+            }
             None => {
                 flags |= SWP_NOMOVE;
                 (0, 0)

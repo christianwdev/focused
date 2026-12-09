@@ -1,4 +1,4 @@
-use chrono::{Local, Utc};
+use chrono::Utc;
 use focused::domain::models::{AppState, SyncConfig};
 use focused::domain::state::{
     default_state, default_sync_config, normalize_loaded_state, normalize_sync_config,
@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub fn today_key() -> String {
-    Local::now().format("%Y-%m-%d").to_string()
+    crate::win32::local_today_key()
 }
 
 pub fn now_iso() -> String {

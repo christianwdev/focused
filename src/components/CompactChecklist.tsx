@@ -4,23 +4,26 @@ import { useFocused } from '../context/FocusedContext';
 import { getTodayKey } from '../utils/format';
 import { getModeClass } from '../utils/tasks';
 import { MiniHeroBar } from './compact/MiniHeroBar';
-import { MiniQueueDrawer } from './compact/MiniQueueDrawer';
 
-const DRAWER_CLOSE_DELAY_MS = 205;
 const COMPLETE_ANIMATION_MS = 500;
 const DEFAULT_MINI_HEIGHT_PX = 56;
 const SECONDS_PER_MINUTE = 60;
 
 export function CompactChecklist() {
-  const { state, openTasks, actions, onToggleTimer, onSetViewMode, onSetMiniExpanded } =
-    useFocused();
+  const {
+    state,
+    openTasks,
+    actions,
+    miniPlacement,
+    miniDrawerOpen,
+    onToggleTimer,
+    onSetViewMode,
+    onSetMiniExpanded,
+  } = useFocused();
 
-  const [queueOpen, setQueueOpen] = useState(false);
-  const [drawerOpened, setDrawerOpened] = useState(false);
   const [completingIds, setCompletingIds] = useState<Record<string, boolean>>({});
   const timersRef = useRef<Record<string, number>>({});
   const cardRef = useRef<HTMLDivElement | null>(null);
-  const didSyncRef = useRef(false);
 
   useEffect(() => {
     const timers = timersRef.current;
@@ -33,30 +36,13 @@ export function CompactChecklist() {
   const activeTask = openTasks.find(t => t.id === state.timer.activeTaskId) ?? openTasks[0] ?? null;
   const upNextTasks = activeTask ? openTasks.filter(t => t.id !== activeTask.id) : [];
 
-  const effectiveOpen = queueOpen && upNextTasks.length > 0;
-  const drawerVisible = effectiveOpen && drawerOpened;
+  const effectiveOpen = miniDrawerOpen && upNextTasks.length > 0;
 
   useEffect(() => {
-    if (!didSyncRef.current) {
-      didSyncRef.current = true;
-
-      if (!effectiveOpen) return undefined;
-    }
-
-    if (effectiveOpen) {
-      onSetMiniExpanded(true).catch(console.error);
-      const raf = window.requestAnimationFrame(() => setDrawerOpened(true));
-
-      return () => window.cancelAnimationFrame(raf);
-    }
-
-    const id = window.setTimeout(() => {
-      setDrawerOpened(false);
+    if (miniDrawerOpen && upNextTasks.length === 0) {
       onSetMiniExpanded(false).catch(console.error);
-    }, DRAWER_CLOSE_DELAY_MS);
-
-    return () => window.clearTimeout(id);
-  }, [effectiveOpen, onSetMiniExpanded]);
+    }
+  }, [miniDrawerOpen, upNextTasks.length, onSetMiniExpanded]);
 
   const handleCheck = (task: TaskItem) => {
     if (completingIds[task.id]) return;
@@ -105,31 +91,36 @@ export function CompactChecklist() {
     );
   };
 
+  const handleToggleDrawer = () => {
+    if (upNextTasks.length === 0) return;
+    onSetMiniExpanded(!effectiveOpen).catch(console.error);
+  };
+
   const modeClass = getModeClass(state.lockdown.active, state.timer.running);
   const activeCompleting = activeTask ? (completingIds[activeTask.id] ?? false) : false;
+  const openUp = miniPlacement === 'up';
+
+  let drawerAttachClass = '';
+
+  if (effectiveOpen) {
+    drawerAttachClass = openUp ? 'drawer-open-up' : 'drawer-open-down';
+  }
 
   return (
     <div className="hud-mini-frame">
-      <div ref={cardRef} className={`hud-mini-card ${modeClass} ${drawerVisible ? 'is-open' : ''}`}>
+      <div ref={cardRef} className={`hud-mini-card ${modeClass} ${drawerAttachClass}`}>
         <MiniHeroBar
           activeTask={activeTask}
           activeCompleting={activeCompleting}
           upNextCount={upNextTasks.length}
           drawerOpen={effectiveOpen}
+          openUp={openUp}
           remainingSeconds={remainingSeconds}
           progressPct={progressPct}
           onCompleteActive={handleCheck}
           onExpand={triggerExpand}
           onToggleTimer={onToggleTimer}
-          onToggleDrawer={() => setQueueOpen(prev => !prev)}
-        />
-
-        <MiniQueueDrawer
-          tasks={upNextTasks}
-          open={drawerVisible}
-          completingIds={completingIds}
-          onFocusTask={actions.startTimer}
-          onCompleteTask={handleCheck}
+          onToggleDrawer={handleToggleDrawer}
         />
       </div>
     </div>

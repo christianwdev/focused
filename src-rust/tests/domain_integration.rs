@@ -732,6 +732,7 @@ fn init_script_wire_contract_deserializes_every_ipc_method() {
         json!({ "id": 24, "method": "settings:update", "args": { "alwaysOnTop": false, "opacity": 0.9 } }),
         json!({ "id": 25, "method": "window:set-view-mode", "args": { "mode": "pill" } }),
         json!({ "id": 26, "method": "window:set-mini-expanded", "args": { "expanded": true } }),
+        json!({ "id": 34, "method": "window:get-mini-placement", "args": {} }),
         json!({ "id": 27, "method": "window:hide-to-tray", "args": {} }),
         json!({ "id": 28, "method": "window:drag", "args": {} }),
         json!({ "id": 29, "method": "app:quit", "args": { "force": false } }),
@@ -761,4 +762,72 @@ fn init_script_wire_contract_deserializes_every_ipc_method() {
         today,
     );
     assert!(local.guarded_apps.iter().all(|a| !a.is_running_now));
+}
+
+#[test]
+fn mini_drawer_opens_upward_when_near_bottom_and_pins_bottom_edge() {
+    use focused::domain::geometry::{
+        compute_mini_popup_bounds, preferred_mini_drawer_direction, MiniDrawerDirection, PixelRect,
+        WorkArea,
+    };
+
+    let work = WorkArea {
+        left: 0,
+        top: 0,
+        right: 1920,
+        bottom: 1040,
+    };
+    let target_w = 344;
+    let collapsed_h = 64;
+    let popup_h = 168;
+    let overlap = 4;
+    let expanded_h = collapsed_h + popup_h - overlap;
+    let pad = 8;
+
+    // 1. Pill near top of screen opens DOWNWARD directly below the pill.
+    let top_pill = PixelRect {
+        x: 1500,
+        y: 40,
+        width: target_w,
+        height: collapsed_h,
+    };
+    assert_eq!(
+        preferred_mini_drawer_direction(top_pill, work, collapsed_h, expanded_h, pad),
+        MiniDrawerDirection::Down
+    );
+    let (down_pos, down_dir) =
+        compute_mini_popup_bounds(top_pill, work, target_w, popup_h, overlap, pad);
+    assert_eq!(down_dir, MiniDrawerDirection::Down);
+    assert_eq!(down_pos, (1500, top_pill.y + collapsed_h - overlap));
+
+    // 2. Pill near bottom of screen opens UPWARD directly above the pill without moving the pill.
+    let bottom_pill = PixelRect {
+        x: 1500,
+        y: 968,
+        width: target_w,
+        height: collapsed_h,
+    };
+    assert_eq!(
+        preferred_mini_drawer_direction(bottom_pill, work, collapsed_h, expanded_h, pad),
+        MiniDrawerDirection::Up
+    );
+
+    let ((up_x, up_y), up_dir) =
+        compute_mini_popup_bounds(bottom_pill, work, target_w, popup_h, overlap, pad);
+    assert_eq!(up_dir, MiniDrawerDirection::Up);
+    assert_eq!(up_x, 1500);
+    assert_eq!(up_y + popup_h - overlap, bottom_pill.y);
+
+    // 3. Pill parked completely flush against the taskbar opens cleanly above the pill.
+    let flush_pill = PixelRect {
+        x: 1500,
+        y: work.bottom - collapsed_h,
+        width: target_w,
+        height: collapsed_h,
+    };
+    let ((flush_x, flush_y), flush_dir) =
+        compute_mini_popup_bounds(flush_pill, work, target_w, popup_h, overlap, pad);
+    assert_eq!(flush_dir, MiniDrawerDirection::Up);
+    assert_eq!(flush_x, 1500);
+    assert_eq!(flush_y + popup_h - overlap, flush_pill.y);
 }

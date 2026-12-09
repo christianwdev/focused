@@ -131,6 +131,23 @@
   flex-direction: column;
   gap: 5px;
   animation: drawerReveal 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: top left;
+}
+
+.floating-tag-dropdown.open-up {
+  transform-origin: bottom left;
+  animation: drawerRevealUp 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes drawerRevealUp {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .picker-input-row {

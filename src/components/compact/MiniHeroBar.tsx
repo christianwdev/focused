@@ -47,6 +47,7 @@ interface MiniHeroControlsProps {
   remainingSeconds: number;
   upNextCount: number;
   drawerOpen: boolean;
+  openUp: boolean;
   onTogglePin: () => Promise<void>;
   onExpand: () => void;
   onHideToTray: () => Promise<void>;
@@ -60,6 +61,7 @@ function MiniHeroControls({
   remainingSeconds,
   upNextCount,
   drawerOpen,
+  openUp,
   onTogglePin,
   onExpand,
   onHideToTray,
@@ -67,7 +69,7 @@ function MiniHeroControls({
   onToggleDrawer,
 }: MiniHeroControlsProps) {
   return (
-    <div className="mini-hero-right">
+    <div className="mini-hero-right" onDoubleClick={e => e.stopPropagation()}>
       <div className="mini-hover-win">
         <button
           type="button"
@@ -76,15 +78,6 @@ function MiniHeroControls({
           title={alwaysOnTop ? 'Pinned on top' : 'Pin always on top'}
         >
           {alwaysOnTop ? <Pin size={11} /> : <PinOff size={11} />}
-        </button>
-
-        <button
-          type="button"
-          className="icon-btn mini-win-btn"
-          onClick={onExpand}
-          title="Expand full HUD"
-        >
-          <Maximize2 size={11} />
         </button>
 
         <button
@@ -113,14 +106,23 @@ function MiniHeroControls({
       {upNextCount > 0 && (
         <button
           type="button"
-          className={`mini-collapse-btn ${drawerOpen ? 'open' : ''}`}
+          className={`mini-collapse-btn ${openUp ? 'open-up' : ''} ${drawerOpen ? 'open' : ''}`}
           onClick={onToggleDrawer}
           title={drawerOpen ? 'Hide up-next list' : `Show ${String(upNextCount)} up-next tasks`}
         >
-          {!drawerOpen && <span className="tabular">{upNextCount}</span>}
+          <span className="tabular">{upNextCount}</span>
           <ChevronDown size={12} className="mini-chevron" />
         </button>
       )}
+
+      <button
+        type="button"
+        className="icon-btn mini-expand-btn"
+        onClick={onExpand}
+        title="Expand full HUD"
+      >
+        <Maximize2 size={11} />
+      </button>
     </div>
   );
 }
@@ -130,6 +132,7 @@ interface MiniHeroBarProps {
   activeCompleting: boolean;
   upNextCount: number;
   drawerOpen: boolean;
+  openUp: boolean;
   remainingSeconds: number;
   progressPct: number;
   onCompleteActive: (task: TaskItem) => void;
@@ -143,6 +146,7 @@ export function MiniHeroBar({
   activeCompleting,
   upNextCount,
   drawerOpen,
+  openUp,
   remainingSeconds,
   progressPct,
   onCompleteActive,
@@ -155,7 +159,13 @@ export function MiniHeroBar({
   const running = state.timer.running;
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target instanceof HTMLElement && e.target.closest('button')) return;
+    if (
+      e.target instanceof Element &&
+      e.target.closest('button, .mini-hero-right, .mini-check-slot')
+    ) {
+      return;
+    }
+
     onExpand();
   };
 
@@ -184,6 +194,7 @@ export function MiniHeroBar({
         remainingSeconds={remainingSeconds}
         upNextCount={upNextCount}
         drawerOpen={drawerOpen}
+        openUp={openUp}
         onTogglePin={() => actions.updateSettings({ alwaysOnTop: !state.settings.alwaysOnTop })}
         onExpand={onExpand}
         onHideToTray={actions.minimizeToTray}
