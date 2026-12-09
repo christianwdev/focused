@@ -1,6 +1,6 @@
 import React from 'react';
 import { Flame, Pause, Play, RotateCcw, Shield, Square } from 'lucide-react';
-import type { AppState, TimerState } from '../../shared/types';
+import type { AppState, TimerConfigPatch } from '../../shared/types';
 import {
   computeStreak,
   formatClock,
@@ -15,9 +15,7 @@ interface FocusViewProps {
   onPause: () => Promise<void>;
   onStopAndLog: () => Promise<void>;
   onReset: () => Promise<void>;
-  onConfig: (
-    patch: Partial<Pick<TimerState, 'mode' | 'activeTaskId' | 'targetSeconds' | 'autoLockGuard'>>,
-  ) => Promise<void>;
+  onConfig: (patch: TimerConfigPatch) => Promise<void>;
 }
 
 const SPRINT_PRESETS = [25, 45, 60, 90];

@@ -4,6 +4,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'rust-env.ps1')
 Push-Location $root
 
 try {
@@ -16,12 +17,7 @@ try {
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   Write-Host '==> Building native Rust release binary...' -ForegroundColor Cyan
-  $tcBin = Join-Path $env:USERPROFILE '.rustup\toolchains\stable-x86_64-pc-windows-gnu\bin'
-  $binDir = Join-Path $env:USERPROFILE '.rustup\toolchains\stable-x86_64-pc-windows-gnu\lib\rustlib\x86_64-pc-windows-gnu\bin'
-  $gccLd = Join-Path $binDir 'gcc-ld'
-  $env:PATH = "$tcBin;$binDir;$gccLd;$env:PATH"
-  $dlltool = Join-Path $root 'src-rust\llvm-dlltool.exe'
-  $env:RUSTFLAGS = "-C link-arg=-fuse-ld=lld -C dlltool=$dlltool"
+  Use-FocusedRustEnv -RepoRoot $root
 
   Push-Location (Join-Path $root 'src-rust')
   try {

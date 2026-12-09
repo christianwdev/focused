@@ -3,15 +3,25 @@ name = "focused"
 version = "2.0.0"
 edition = "2021"
 
+[lib]
+name = "focused"
+path = "src/lib.rs"
+
+[[bin]]
+name = "focused"
+path = "src/main.rs"
+
 [dependencies]
-tao = "0.31"
-wry = { version = "0.48", features = ["transparent"] }
-tray-icon = "0.19"
-muda = "0.15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["clock"] }
+
+[target.'cfg(windows)'.dependencies]
+tao = "0.31"
+wry = { version = "0.48", features = ["transparent"] }
+tray-icon = "0.19"
+muda = "0.15"
 windows-sys = { version = "0.59", features = [
   "Win32_Foundation",
   "Win32_Security",
@@ -19,11 +29,25 @@ windows-sys = { version = "0.59", features = [
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_Threading",
   "Win32_System_Registry",
+  "Win32_Storage_FileSystem",
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Shell",
   "Win32_Graphics_Gdi",
 ] }
+
+[dev-dependencies]
+proptest = "1"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "warn"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
 
 [profile.release]
 opt-level = "s"

@@ -1,0 +1,40 @@
+export interface SubStep {
+  text: string;
+  done: boolean;
+}
+
+export function parseTaskNotes(raw: string): { body: string; steps: SubStep[] } {
+  if (!raw) return { body: '', steps: [] };
+  const lines = raw.split(/\r?\n/);
+  const bodyLines: string[] = [];
+  const steps: SubStep[] = [];
+
+  for (const line of lines) {
+    const match = line.match(/^\s*(?:-\s*)?\[([ xX])\]\s+(.*)$/);
+    const checkMark = match?.[1];
+    const stepText = match?.[2];
+    if (checkMark !== undefined && stepText !== undefined) {
+      steps.push({ done: checkMark.toLowerCase() === 'x', text: stepText });
+    } else {
+      bodyLines.push(line);
+    }
+  }
+
+  return {
+    body: bodyLines.join('\n').trimEnd(),
+    steps,
+  };
+}
+
+export function serializeTaskNotes(body: string, steps: SubStep[]): string {
+  const parts: string[] = [];
+  const trimmedBody = body.trimEnd();
+  if (trimmedBody) parts.push(trimmedBody);
+  for (const step of steps) {
+    const trimmedText = step.text.trim();
+    if (trimmedText) {
+      parts.push(`[${step.done ? 'x' : ' '}] ${trimmedText}`);
+    }
+  }
+  return parts.join('\n');
+}

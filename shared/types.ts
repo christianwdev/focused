@@ -30,7 +30,7 @@ interface DailyStat {
   tasksCompleted: number;
 }
 
-export interface TimerState {
+interface TimerState {
   running: boolean;
   mode: 'stopwatch' | 'focus';
   activeTaskId: string | null;
@@ -40,7 +40,7 @@ export interface TimerState {
   autoLockGuard: boolean;
 }
 
-export interface GuardedApp {
+interface GuardedApp {
   id: string;
   name: string;
   processName: string; // normalized lowercase ending in .exe
@@ -55,7 +55,7 @@ export interface GuardedApp {
   lastBlockedAt: string | null;
 }
 
-export interface GuardedSite {
+interface GuardedSite {
   id: string;
   name: string;
   domains: string[]; // e.g. ['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com']
@@ -82,7 +82,7 @@ interface BlockEvent {
   kind?: 'app' | 'site' | undefined;
 }
 
-export type ViewMode = 'full' | 'pill' | 'notch';
+export type ViewMode = 'full' | 'pill';
 export type CornerAnchor = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 export interface AppSettings {
@@ -93,9 +93,6 @@ export interface AppSettings {
   launchOnStartup: boolean;
   dailyGoalMinutes: number;
   hostsBlockingSynced: boolean;
-  windowBounds?: { x: number; y: number; width: number; height: number } | undefined;
-  compactPosition?: { x: number; y: number } | undefined;
-  notchPosition?: { x: number; y: number } | undefined;
 }
 
 export interface RunningProcessInfo {
@@ -128,7 +125,39 @@ export interface SyncConfig {
   lastSyncedAt: string | null;
 }
 
-interface LockInAPI {
+export type TaskPatch = Partial<
+  Pick<TaskItem, 'title' | 'tag' | 'notes' | 'completed' | 'pinned' | 'daily'>
+>;
+
+export type TimerConfigPatch = Partial<
+  Pick<TimerState, 'mode' | 'activeTaskId' | 'targetSeconds' | 'autoLockGuard'>
+>;
+
+export interface AddGuardedAppPayload {
+  name: string;
+  processName: string;
+  extraProcesses?: string[] | undefined;
+  skipIfRunning?: string[] | undefined;
+  safeNote?: string | undefined;
+  dailyLimitMinutes: number | null;
+  blockDuringFocus?: boolean | undefined;
+}
+
+export type GuardedAppPatch = Partial<
+  Pick<GuardedApp, 'name' | 'dailyLimitMinutes' | 'enabled' | 'blockDuringFocus'>
+>;
+
+export type GuardedSitePatch = Partial<
+  Pick<GuardedSite, 'enabled' | 'blockDuringFocus' | 'alwaysBlock'>
+>;
+
+interface GuardResult {
+  ok: boolean;
+  error?: string;
+  state: AppState;
+}
+
+export interface FocusedAPI {
   getState: () => Promise<AppState>;
   onStateUpdate: (callback: (state: AppState) => void) => () => void;
 
@@ -140,10 +169,7 @@ interface LockInAPI {
     pinned?: boolean;
     daily?: boolean | undefined;
   }) => Promise<AppState>;
-  updateTask: (
-    id: string,
-    patch: Partial<Pick<TaskItem, 'title' | 'tag' | 'notes' | 'completed' | 'pinned' | 'daily'>>,
-  ) => Promise<AppState>;
+  updateTask: (id: string, patch: TaskPatch) => Promise<AppState>;
   deleteTask: (id: string) => Promise<AppState>;
   reorderTask: (id: string, direction: 'up' | 'down') => Promise<AppState>;
   reorderTasksList: (orderedIds: string[]) => Promise<AppState>;
@@ -157,60 +183,39 @@ interface LockInAPI {
   pauseTimer: () => Promise<AppState>;
   stopAndLogTimer: () => Promise<AppState>;
   resetTimer: () => Promise<AppState>;
-  setTimerConfig: (
-    patch: Partial<Pick<TimerState, 'mode' | 'activeTaskId' | 'targetSeconds' | 'autoLockGuard'>>,
-  ) => Promise<AppState>;
+  setTimerConfig: (patch: TimerConfigPatch) => Promise<AppState>;
 
   // App Guard
   getRunningApps: () => Promise<RunningProcessInfo[]>;
-  addGuardedApp: (payload: {
-    name: string;
-    processName: string;
-    extraProcesses?: string[];
-    skipIfRunning?: string[];
-    safeNote?: string;
-    dailyLimitMinutes: number | null;
-    blockDuringFocus?: boolean;
-  }) => Promise<{ ok: boolean; error?: string; state: AppState }>;
-  updateGuardedApp: (
-    id: string,
-    patch: Partial<Pick<GuardedApp, 'name' | 'dailyLimitMinutes' | 'enabled' | 'blockDuringFocus'>>,
-  ) => Promise<{ ok: boolean; error?: string; state: AppState }>;
-  deleteGuardedApp: (id: string) => Promise<{ ok: boolean; error?: string; state: AppState }>;
+  addGuardedApp: (payload: AddGuardedAppPayload) => Promise<GuardResult>;
+  updateGuardedApp: (id: string, patch: GuardedAppPatch) => Promise<GuardResult>;
+  deleteGuardedApp: (id: string) => Promise<GuardResult>;
 
-  // Website Guard (X/Twitter, YouTube, custom)
+  // Website Guard
   addGuardedSite: (payload: {
     name: string;
     domain: string;
     alwaysBlock?: boolean;
-  }) => Promise<{ ok: boolean; error?: string; state: AppState }>;
-  updateGuardedSite: (
-    id: string,
-    patch: Partial<Pick<GuardedSite, 'enabled' | 'blockDuringFocus' | 'alwaysBlock'>>,
-  ) => Promise<{ ok: boolean; error?: string; state: AppState }>;
-  deleteGuardedSite: (id: string) => Promise<{ ok: boolean; error?: string; state: AppState }>;
+  }) => Promise<GuardResult>;
+  updateGuardedSite: (id: string, patch: GuardedSitePatch) => Promise<GuardResult>;
+  deleteGuardedSite: (id: string) => Promise<GuardResult>;
   syncHostsBlock: (
     mode: 'apply' | 'clear',
   ) => Promise<{ ok: boolean; message?: string; error?: string; state: AppState }>;
 
   // Lockdown
   startLockdown: (payload: { durationMinutes: number; strictMode: boolean }) => Promise<AppState>;
-  stopLockdown: (payload?: {
-    emergencyOverride?: boolean;
-  }) => Promise<{ ok: boolean; error?: string; state: AppState }>;
+  stopLockdown: (payload?: { emergencyOverride?: boolean }) => Promise<GuardResult>;
 
   // Window & Settings
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppState>;
-  toggleCompactMode: () => Promise<AppState>;
   setViewMode: (mode: ViewMode) => Promise<AppState>;
   setMiniExpanded: (expanded: boolean) => Promise<void>;
-  getCorner?: () => Promise<CornerAnchor>;
-  snapWindow: (anchor: 'top-center' | 'top-right' | 'bottom-right') => Promise<void>;
   minimizeToTray: () => Promise<void>;
-  minimizeWindow: () => Promise<void>;
   quitApp: (force?: boolean) => Promise<{ ok: boolean; error?: string }>;
   openDataFolder: () => Promise<void>;
 
+  // Cloud Sync
   getSyncConfig: () => Promise<SyncConfig>;
   setSyncConfig: (config: SyncConfig) => Promise<SyncConfig>;
   applySyncedState: (state: AppState) => Promise<AppState>;
@@ -218,6 +223,6 @@ interface LockInAPI {
 
 declare global {
   interface Window {
-    lockin: LockInAPI;
+    lockin: FocusedAPI;
   }
 }

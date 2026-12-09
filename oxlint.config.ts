@@ -10,7 +10,7 @@ export default defineConfig({
     builtin: true,
     node: true,
   },
-  ignorePatterns: ['**/node_modules/**', 'src-rust/**', 'dist/**'],
+  ignorePatterns: ['**/node_modules/**', 'src-rust/**', 'dist/**', '*.config.ts'],
   rules: {
     'import/no-unassigned-import': 'off',
     'eslint/no-extra-boolean-cast': ['error', { enforceForInnerExpressions: true }],
@@ -52,6 +52,57 @@ export default defineConfig({
         'jsx-a11y/click-events-have-key-events': 'off',
         'jsx-a11y/no-static-element-interactions': 'off',
         'jsx-a11y/no-autofocus': 'off',
+      },
+    },
+    {
+      files: ['shared/**/*.ts'],
+      rules: {
+        'eslint/no-restricted-imports': [
+          'error',
+          {
+            patterns: [
+              {
+                group: ['../src/*', '../src/**', 'react', 'react-dom'],
+                message:
+                  'shared/ defines cross-boundary contracts and must not depend on src/ or React.',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: ['src/utils/**/*.ts'],
+      rules: {
+        'eslint/no-restricted-imports': [
+          'error',
+          {
+            patterns: [
+              {
+                group: ['react', 'react-dom', '../components/*', '../hooks/*', '../bridge/*'],
+                message:
+                  'src/utils/ must remain pure and independent of React UI or the native bridge.',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: ['src/components/**/*.{ts,tsx}'],
+      rules: {
+        'eslint/no-restricted-imports': [
+          'error',
+          {
+            patterns: [
+              {
+                group: ['../bridge/*'],
+                message:
+                  'UI components should receive actions via props/hooks instead of importing the native bridge directly.',
+              },
+            ],
+          },
+        ],
       },
     },
   ],

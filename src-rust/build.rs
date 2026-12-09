@@ -17,7 +17,10 @@ fn collect_files(base: &Path, dir: &Path, out: &mut Vec<(String, String)>) {
                 .to_string_lossy()
                 .replace('\\', "/");
             let abs = fs::canonicalize(&path).unwrap_or(path);
-            let abs_str = abs.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+            let abs_str = abs
+                .to_string_lossy()
+                .trim_start_matches(r"\\?\")
+                .to_string();
             out.push((rel, abs_str));
         }
     }

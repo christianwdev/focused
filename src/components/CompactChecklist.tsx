@@ -12,11 +12,12 @@ import {
 } from 'lucide-react';
 import type { AppState, TaskItem } from '../../shared/types';
 import { formatClock, getTodayKey } from '../utils/format';
-import { getTagColor } from './ChecklistView';
+import { getTagColor } from '../utils/tags';
 
 interface CompactChecklistProps {
   state: AppState;
   onExpand: (currentCardH?: number) => Promise<void>;
+  onSetMiniExpanded: (expanded: boolean) => Promise<void>;
   onToggleTimer: () => Promise<void>;
   onFocusTask: (taskId: string) => Promise<void>;
   onCompleteTask: (taskId: string) => Promise<void>;
@@ -29,6 +30,7 @@ type SparkStyle = React.CSSProperties & { '--a': string };
 export const CompactChecklist: React.FC<CompactChecklistProps> = ({
   state,
   onExpand,
+  onSetMiniExpanded,
   onToggleTimer,
   onFocusTask,
   onCompleteTask,
@@ -71,16 +73,16 @@ export const CompactChecklist: React.FC<CompactChecklistProps> = ({
       if (!effectiveOpen) return undefined;
     }
     if (effectiveOpen) {
-      void window.lockin.setMiniExpanded(true);
+      void onSetMiniExpanded(true);
       const raf = window.requestAnimationFrame(() => setDrawerVisualOpen(true));
       return () => window.cancelAnimationFrame(raf);
     }
     setDrawerVisualOpen(false);
     const id = window.setTimeout(() => {
-      void window.lockin.setMiniExpanded(false);
+      void onSetMiniExpanded(false);
     }, 205);
     return () => window.clearTimeout(id);
-  }, [effectiveOpen]);
+  }, [effectiveOpen, onSetMiniExpanded]);
 
   const todayKey = getTodayKey();
   const today = state.dailyStats[todayKey] ?? { workedSeconds: 0 };

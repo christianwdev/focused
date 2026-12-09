@@ -1,16 +1,26 @@
-use crate::guard::is_guard_engaged;
-use crate::models::AppState;
 use crate::store;
 use crate::UserEvent;
+use focused::domain::guard::is_guard_engaged;
+use focused::domain::models::AppState;
 use muda::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tao::event_loop::EventLoopProxy;
-use tray_icon::{Icon as TrayIconImg, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tray_icon::{
+    Icon as TrayIconImg, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
+};
 
 pub fn generate_rgba_icon(locked: bool) -> (Vec<u8>, u32, u32) {
     let size = 64u32;
     let mut buf = vec![0u8; (size * size * 4) as usize];
-    let (rim_r, rim_g, rim_b) = if locked { (244u8, 63u8, 94u8) } else { (16u8, 185u8, 129u8) };
-    let (chk_r, chk_g, chk_b) = if locked { (251u8, 113u8, 133u8) } else { (52u8, 211u8, 153u8) };
+    let (rim_r, rim_g, rim_b) = if locked {
+        (244u8, 63u8, 94u8)
+    } else {
+        (16u8, 185u8, 129u8)
+    };
+    let (chk_r, chk_g, chk_b) = if locked {
+        (251u8, 113u8, 133u8)
+    } else {
+        (52u8, 211u8, 153u8)
+    };
 
     for y in 0..size {
         for x in 0..size {
@@ -62,8 +72,8 @@ fn format_short(secs: u64) -> String {
 
 pub struct TrayController {
     tray: Option<TrayIcon>,
-    icon_idle: TrayIconImg,
-    icon_locked: TrayIconImg,
+    icon_idle: Option<TrayIconImg>,
+    icon_locked: Option<TrayIconImg>,
     last_sig: String,
 }
 
@@ -73,8 +83,8 @@ impl TrayController {
         let (lock_rgba, _, _) = generate_rgba_icon(true);
         Self {
             tray: None,
-            icon_idle: TrayIconImg::from_rgba(idle_rgba, tw, th).unwrap(),
-            icon_locked: TrayIconImg::from_rgba(lock_rgba, tw, th).unwrap(),
+            icon_idle: TrayIconImg::from_rgba(idle_rgba, tw, th).ok(),
+            icon_locked: TrayIconImg::from_rgba(lock_rgba, tw, th).ok(),
             last_sig: String::new(),
         }
     }
@@ -94,9 +104,13 @@ impl TrayController {
         };
         let locked = is_guard_engaged(state);
         let today = store::today_key();
-        let worked = state.daily_stats.get(&today).map(|d| d.worked_seconds).unwrap_or(0);
+        let worked = state
+            .daily_stats
+            .get(&today)
+            .map(|d| d.worked_seconds)
+            .unwrap_or(0);
         let worked_lbl = format_short(worked);
-        let status = if state.lockdown.active {
+        let status = if state.lockdown.is_active() {
             "LOCKDOWN"
         } else if state.timer.running {
             "Focusing"
@@ -108,11 +122,14 @@ impl TrayController {
             return;
         }
         self.last_sig = sig;
-        let _ = tray_ref.set_icon(Some(if locked {
+        let icon = if locked {
             self.icon_locked.clone()
         } else {
             self.icon_idle.clone()
-        }));
+        };
+        if let Some(img) = icon {
+            let _ = tray_ref.set_icon(Some(img));
+        }
         let _ = tray_ref.set_tooltip(Some(format!("Focused • {status} • Today: {worked_lbl}")));
     }
 }

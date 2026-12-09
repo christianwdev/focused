@@ -1,0 +1,764 @@
+use chrono::{Duration, TimeZone, Utc};
+use focused::domain::guard::{
+    is_guard_engaged, is_strict_lock, tick_guard, tick_timer, GuardCooldowns, GuardExecutor,
+};
+use focused::domain::invariants::check_invariants;
+use focused::domain::ipc::{
+    dispatch_domain_command, AddGuardedAppArgs, AddGuardedSiteArgs, AddTaskArgs,
+    ApplySyncedStateArgs, GuardedAppPatch, GuardedSitePatch, IdArg, IpcCommand, IpcEnvelope,
+    QuitAppArgs, StartLockdownArgs, StartTimerArgs, StopLockdownArgs, TaskPatch, TimerConfigPatch,
+    UpdateGuardedAppArgs, UpdateGuardedSiteArgs, UpdateTaskArgs,
+};
+use focused::domain::models::{AppBlockPolicy, AppState, TimerMode, ViewMode};
+use focused::domain::state::{default_state, normalize_loaded_state};
+use focused::domain::validation::{is_protected, ForegroundWindow, PROTECTED_PROCESSES};
+use serde_json::json;
+use std::cell::Cell;
+use std::collections::HashSet;
+
+struct FakeGuardExecutor {
+    running: HashSet<String>,
+    foreground: Option<ForegroundWindow>,
+    terminated: Vec<String>,
+    minimized: Vec<usize>,
+    process_queries: Cell<usize>,
+}
+
+impl FakeGuardExecutor {
+    fn new() -> Self {
+        Self {
+            running: HashSet::new(),
+            foreground: None,
+            terminated: Vec::new(),
+            minimized: Vec::new(),
+            process_queries: Cell::new(0),
+        }
+    }
+}
+
+impl GuardExecutor for FakeGuardExecutor {
+    fn running_process_names(&self) -> HashSet<String> {
+        self.process_queries.set(self.process_queries.get() + 1);
+        self.running.clone()
+    }
+
+    fn terminate_process_by_name(&mut self, process_name: &str) -> bool {
+        assert!(
+            !is_protected(process_name),
+            "SAFETY VIOLATION: attempted to terminate protected process {process_name}"
+        );
+        self.terminated.push(process_name.to_string());
+        self.running.remove(process_name)
+    }
+
+    fn foreground_window(&self) -> Option<ForegroundWindow> {
+        self.foreground.clone()
+    }
+
+    fn minimize_window(&mut self, handle: usize) {
+        self.minimized.push(handle);
+    }
+}
+
+fn fixed_time() -> chrono::DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 6, 15, 14, 0, 0).unwrap()
+}
+
+#[test]
+fn strict_lockdown_blocks_weakening_and_allows_strengthening() {
+    let now = fixed_time();
+    let today = "2026-06-15";
+    let mut state = default_state(now, today);
+
+    // Enable Discord (45m daily cap) and start Strict Lockdown for 60m.
+    let discord_id = state
+        .guarded_apps
+        .iter()
+        .find(|a| a.process_name == "discord.exe")
+        .unwrap()
+        .id
+        .clone();
+    let site_id = state.guarded_sites[0].id.clone();
+
+    let enable_res = dispatch_domain_command(
+        &mut state,
+        IpcCommand::GuardUpdate(UpdateGuardedAppArgs {
+            id: discord_id.clone(),
+            patch: GuardedAppPatch {
+                enabled: Some(true),
+                ..Default::default()
+            },
+        }),
+        now,
+        today,
+    );
+    assert_eq!(enable_res.response["ok"], true);
+
+    dispatch_domain_command(
+        &mut state,
+        IpcCommand::GuardStartLockdown(StartLockdownArgs {
+            duration_minutes: 60,
+            strict_mode: true,
+        }),
+        now,
+        today,
+    );
+    assert!(is_strict_lock(&state));
+    assert!(is_guard_engaged(&state));
+
+    // Weakening attempts must all fail during Strict Lockdown:
+    let disable_app = dispatch_domain_command(
+        &mut state,
+        IpcCommand::GuardUpdate(UpdateGuardedAppArgs {
+            id: discord_id.clone(),
+            patch: GuardedAppPatch {
+                enabled: Some(false),
+                ..Default::default()
+            },
+        }),
+        now,
+        today,
+    );
+    assert_eq!(disable_app.response["ok"], false);
+
+    let raise_cap = dispatch_domain_command(
+        &mut state,
+        IpcCommand::GuardUpdate(UpdateGuardedAppArgs {
+            id: discord_id.clone(),
+            patch: GuardedAppPatch {
+                daily_limit_minutes: Some(Some(60)),
+                ..Default::default()
+            },
+        }),
+        now,
+        today,
+    );
+    assert_eq!(raise_cap.response["ok"], false);
+
+    let relax_to_focus_only = dispatch_domain_command(
+        &mut state,
+        IpcCommand::GuardUpdate(UpdateGuardedAppArgs {
+            id: discord_id.clone(),
+            patch: GuardedAppPatch {
+                daily_limit_minutes: Some(None),
+                ..Default::default()
+            },
+        }),
+        now,
+        today,
+    );
+    assert_eq!(relax_to_focus_only.response["ok"], false);
+
+    let delete_app = dispatch_domain_command(
+        &mut state,
+        IpcCommand::GuardDelete(IdArg {
+            id: discord_id.clone(),
+        }),
+        now,
+        today,
+    );
+    assert_eq!(delete_app.response["ok"], false);
+
+    let disable_site = dispatch_domain_command(
+        &mut state,
+        IpcCommand::SitesUpdate(UpdateGuardedSiteArgs {
+            id: site_id.clone(),
+            patch: GuardedSitePatch {
+                enabled: Some(false),
+                ..Default::default()
+            },
+        }),
+        now,
+        today,
+    );
+    assert_eq!(disable_site.response["ok"], false);
+
+    let delete_site = dispatch_domain_command(
+        &mut state,
+        IpcCommand::SitesDelete(IdArg { id: site_id }),
+        now,
+        today,
+    );
+    assert_eq!(delete_site.response["ok"], false);
+
+    let stop_without_override = dispatch_domain_command(
+        &mut state,
+        IpcCommand::GuardStopLockdown(StopLockdownArgs {
+            emergency_override: false,
+        }),
+        now,
+        today,
+    );
+    assert_eq!(stop_without_override.response["ok"], false);
+    assert!(is_strict_lock(&state));
+
+    let quit_without_force = dispatch_domain_command(
+        &mut state,
+        IpcCommand::AppQuit(QuitAppArgs { force: false }),
+        now,
+        today,
+    );
+    assert_eq!(quit_without_force.response["ok"], false);
+
+    // Strengthening a rule (45m -> 15m -> AlwaysBlock) MUST still succeed:
+    let tighten_cap = dispatch_domain_command(
+        &mut state,
+        IpcCommand::GuardUpdate(UpdateGuardedAppArgs {
+            id: discord_id.clone(),
+            patch: GuardedAppPatch {
+                daily_limit_minutes: Some(Some(15)),
+                ..Default::default()
+            },
+        }),
+        now,
+        today,
+    );
+    assert_eq!(tighten_cap.response["ok"], true);
+    assert_eq!(
+        state
+            .guarded_apps
+            .iter()
+            .find(|a| a.id == discord_id)
+            .unwrap()
+            .policy,
+        AppBlockPolicy::DailyCapMinutes(15)
+    );
+
+    let tighten_always = dispatch_domain_command(
+        &mut state,
+        IpcCommand::GuardUpdate(UpdateGuardedAppArgs {
+            id: discord_id.clone(),
+            patch: GuardedAppPatch {
+                daily_limit_minutes: Some(Some(0)),
+                ..Default::default()
+            },
+        }),
+        now,
+        today,
+    );
+    assert_eq!(tighten_always.response["ok"], true);
+
+    // Emergency override unlocks cleanly:
+    let override_res = dispatch_domain_command(
+        &mut state,
+        IpcCommand::GuardStopLockdown(StopLockdownArgs {
+            emergency_override: true,
+        }),
+        now,
+        today,
+    );
+    assert_eq!(override_res.response["ok"], true);
+    assert!(!state.lockdown.is_active());
+    assert!(check_invariants(&state).is_ok());
+}
+
+#[test]
+fn riot_active_match_protection_skips_launcher_kill_even_during_lockdown() {
+    let now = fixed_time();
+    let today = "2026-06-15";
+    let mut state = default_state(now, today);
+    let riot_id = state
+        .guarded_apps
+        .iter()
+        .find(|a| a.process_name == "riotclientux.exe")
+        .unwrap()
+        .id
+        .clone();
+
+    dispatch_domain_command(
+        &mut state,
+        IpcCommand::GuardUpdate(UpdateGuardedAppArgs {
+            id: riot_id,
+            patch: GuardedAppPatch {
+                enabled: Some(true),
+                ..Default::default()
+            },
+        }),
+        now,
+        today,
+    );
+    dispatch_domain_command(
+        &mut state,
+        IpcCommand::GuardStartLockdown(StartLockdownArgs {
+            duration_minutes: 60,
+            strict_mode: true,
+        }),
+        now,
+        today,
+    );
+
+    let mut exec = FakeGuardExecutor::new();
+    exec.running.insert("riotclientux.exe".into());
+    exec.running.insert("valorant-win64-shipping.exe".into());
+    exec.running.insert("vgc.exe".into());
+    let mut cooldowns = GuardCooldowns::new();
+
+    // Active match running: Riot Client MUST NOT be killed.
+    tick_guard(&mut state, &mut exec, 2, now, today, &mut cooldowns);
+    assert!(exec.terminated.is_empty());
+    assert!(exec.running.contains("riotclientux.exe"));
+
+    // Once match ends, Riot Client IS terminated while vgc.exe remains untouched.
+    exec.running.remove("valorant-win64-shipping.exe");
+    tick_guard(
+        &mut state,
+        &mut exec,
+        2,
+        now + Duration::seconds(2),
+        today,
+        &mut cooldowns,
+    );
+    assert_eq!(exec.terminated, vec!["riotclientux.exe"]);
+    assert!(exec.running.contains("vgc.exe"));
+    assert_eq!(state.daily_stats[today].blocked_attempts, 1);
+    assert_eq!(state.recent_blocks.len(), 1);
+}
+
+#[test]
+fn guard_skips_process_snapshot_when_no_apps_enabled() {
+    let now = fixed_time();
+    let today = "2026-06-15";
+    let mut state = default_state(now, today);
+    let mut exec = FakeGuardExecutor::new();
+    let mut cooldowns = GuardCooldowns::new();
+
+    // Default apps are all disabled.
+    tick_guard(&mut state, &mut exec, 2, now, today, &mut cooldowns);
+    assert_eq!(exec.process_queries.get(), 0);
+}
+
+#[test]
+fn app_daily_cap_accumulates_and_blocks_with_cooldown_dedup() {
+    let now = fixed_time();
+    let today = "2026-06-15";
+    let mut state = default_state(now, today);
+
+    // Add a custom app with 1-minute (60s) daily cap.
+    let res = dispatch_domain_command(
+        &mut state,
+        IpcCommand::GuardAdd(AddGuardedAppArgs {
+            name: "Slack".into(),
+            process_name: "slack.exe".into(),
+            extra_processes: None,
+            skip_if_running: None,
+            safe_note: None,
+            daily_limit_minutes: Some(1),
+            block_during_focus: Some(true),
+        }),
+        now,
+        today,
+    );
+    assert_eq!(res.response["ok"], true);
+
+    let mut exec = FakeGuardExecutor::new();
+    let mut cooldowns = GuardCooldowns::new();
+    exec.running.insert("slack.exe".into());
+
+    // Simulate 11 ticks of 5s = 55s -> still under 60s limit, not killed.
+    for i in 0..11 {
+        tick_guard(
+            &mut state,
+            &mut exec,
+            5,
+            now + Duration::seconds(i * 5),
+            today,
+            &mut cooldowns,
+        );
+    }
+    assert!(exec.terminated.is_empty());
+
+    // 12th tick pushes usage to 60s -> terminated & 1 block recorded.
+    let t_block = now + Duration::seconds(55);
+    tick_guard(&mut state, &mut exec, 5, t_block, today, &mut cooldowns);
+    assert_eq!(exec.terminated.len(), 1);
+    assert_eq!(state.daily_stats[today].blocked_attempts, 1);
+
+    // Re-opened 3s later: still killed, but deduplicated (cooldown is 8s).
+    exec.running.insert("slack.exe".into());
+    tick_guard(
+        &mut state,
+        &mut exec,
+        2,
+        t_block + Duration::seconds(3),
+        today,
+        &mut cooldowns,
+    );
+    assert_eq!(exec.terminated.len(), 2);
+    assert_eq!(state.daily_stats[today].blocked_attempts, 1);
+
+    // Re-opened 9s later: killed AND recorded as second attempt.
+    exec.running.insert("slack.exe".into());
+    tick_guard(
+        &mut state,
+        &mut exec,
+        2,
+        t_block + Duration::seconds(9),
+        today,
+        &mut cooldowns,
+    );
+    assert_eq!(exec.terminated.len(), 3);
+    assert_eq!(state.daily_stats[today].blocked_attempts, 2);
+}
+
+#[test]
+fn browser_tab_guard_minimizes_browsers_and_ignores_editors() {
+    let now = fixed_time();
+    let today = "2026-06-15";
+    let mut state = default_state(now, today);
+
+    // Start focus timer so enabled default sites (X / YouTube) are actively enforced.
+    dispatch_domain_command(
+        &mut state,
+        IpcCommand::TimerStart(StartTimerArgs::default()),
+        now,
+        today,
+    );
+
+    let mut exec = FakeGuardExecutor::new();
+    let mut cooldowns = GuardCooldowns::new();
+
+    // Non-browser window containing "YouTube" in its title MUST NOT be minimized.
+    exec.foreground = Some(ForegroundWindow {
+        handle: 101,
+        process_name: "code.exe".into(),
+        title: "youtube-downloader.rs - Visual Studio Code".into(),
+    });
+    tick_guard(&mut state, &mut exec, 2, now, today, &mut cooldowns);
+    assert!(exec.minimized.is_empty());
+
+    // Browser window on YouTube MUST be minimized and recorded.
+    exec.foreground = Some(ForegroundWindow {
+        handle: 202,
+        process_name: "chrome.exe".into(),
+        title: "Rust Conf Keynote - YouTube - Google Chrome".into(),
+    });
+    tick_guard(
+        &mut state,
+        &mut exec,
+        2,
+        now + Duration::seconds(2),
+        today,
+        &mut cooldowns,
+    );
+    assert_eq!(exec.minimized, vec![202]);
+    assert_eq!(state.daily_stats[today].blocked_attempts, 1);
+    assert_eq!(state.recent_blocks[0].app_name, "YouTube");
+}
+
+#[test]
+fn midnight_rollover_resets_daily_tasks_and_app_usage() {
+    let now = fixed_time();
+    let day1 = "2026-06-15";
+    let day2 = "2026-06-16";
+    let mut state = default_state(now, day1);
+
+    // Add a recurring daily task with completed sub-steps and mark it completed.
+    dispatch_domain_command(
+        &mut state,
+        IpcCommand::TasksAdd(AddTaskArgs {
+            title: "Morning review".into(),
+            tag: "routine".into(),
+            notes: "Keep it brief\n[x] Check calendar\n- [X] Plan top 3\n[ ] Already open".into(),
+            pinned: false,
+            daily: true,
+        }),
+        now,
+        day1,
+    );
+    let daily_id = state.tasks[0].id.clone();
+    dispatch_domain_command(
+        &mut state,
+        IpcCommand::TasksUpdate(UpdateTaskArgs {
+            id: daily_id.clone(),
+            patch: TaskPatch {
+                completed: Some(true),
+                ..Default::default()
+            },
+        }),
+        now,
+        day1,
+    );
+    state.guarded_apps[0].used_seconds_today = 1234;
+
+    // Advance into next calendar day.
+    let next_day_time = now + Duration::hours(12);
+    let tick = tick_timer(&mut state, next_day_time, day2);
+    assert!(tick.changed);
+    assert!(tick.should_save);
+    assert_eq!(state.last_active_date, day2);
+    assert_eq!(state.guarded_apps[0].used_seconds_today, 0);
+
+    let daily_task = state.tasks.iter().find(|t| t.id == daily_id).unwrap();
+    assert!(!daily_task.completed);
+    assert!(daily_task.completed_at.is_none());
+    assert_eq!(
+        daily_task.notes,
+        "Keep it brief\n[ ] Check calendar\n- [ ] Plan top 3\n[ ] Already open"
+    );
+    assert!(check_invariants(&state).is_ok());
+}
+
+#[test]
+fn focus_timer_completes_logs_session_and_tracks_task_seconds() {
+    let now = fixed_time();
+    let today = "2026-06-15";
+    let mut state = default_state(now, today);
+    let task_id = state.tasks[0].id.clone();
+
+    dispatch_domain_command(
+        &mut state,
+        IpcCommand::TimerStart(StartTimerArgs {
+            task_id: Some(Some(task_id.clone())),
+            mode: Some(TimerMode::Focus),
+            target_minutes: Some(1),
+        }),
+        now,
+        today,
+    );
+    assert!(state.timer.running);
+    assert_eq!(state.timer.target_seconds, 60);
+
+    for sec in 1..=60 {
+        tick_timer(&mut state, now + Duration::seconds(sec), today);
+    }
+
+    assert!(!state.timer.running);
+    assert_eq!(state.timer.elapsed_seconds, 0);
+    assert_eq!(state.sessions.len(), 1);
+    assert_eq!(state.sessions[0].duration_seconds, 60);
+    assert_eq!(state.sessions[0].task_id.as_deref(), Some(task_id.as_str()));
+    assert_eq!(state.daily_stats[today].worked_seconds, 60);
+    assert_eq!(state.daily_stats[today].sessions_count, 1);
+    assert_eq!(
+        state
+            .tasks
+            .iter()
+            .find(|t| t.id == task_id)
+            .unwrap()
+            .total_seconds,
+        60
+    );
+    assert!(check_invariants(&state).is_ok());
+}
+
+#[test]
+fn legacy_state_migrations_and_v2_deleted_riot_not_reinserted() {
+    let now = fixed_time();
+    let today = "2026-06-15";
+
+    let raw = json!({
+        "version": 2,
+        "lastActiveDate": "2026-06-15",
+        "tasks": [],
+        "sessions": [],
+        "dailyStats": {},
+        "timer": {
+            "running": true,
+            "mode": "focus",
+            "activeTaskId": "non-existent-id",
+            "elapsedSeconds": 12,
+            "targetSeconds": 1500,
+            "sessionStartedAt": null,
+            "autoLockGuard": true
+        },
+        "guardedApps": [
+            {
+                "id": "bad-protected",
+                "name": "Vanguard",
+                "processName": "vgc.exe",
+                "dailyLimitMinutes": 0,
+                "usedSecondsToday": 0,
+                "enabled": true,
+                "blockDuringFocus": true,
+                "isRunningNow": true,
+                "lastBlockedAt": null
+            }
+        ],
+        "guardedSites": [],
+        "lockdown": {
+            "active": true,
+            "endsAt": null,
+            "strictMode": true,
+            "durationMinutes": 60
+        },
+        "settings": {
+            "alwaysOnTop": true,
+            "opacity": 0.98,
+            "compactMode": true,
+            "viewMode": "notch",
+            "launchOnStartup": false,
+            "dailyGoalMinutes": 240,
+            "hostsBlockingSynced": false
+        },
+        "recentBlocks": []
+    });
+
+    let mut parsed: AppState = serde_json::from_value(raw).unwrap();
+    normalize_loaded_state(&mut parsed, now, today);
+
+    // Illegal/corrupt states normalized cleanly:
+    assert!(!parsed.timer.running);
+    assert_eq!(parsed.timer.active_task_id, None);
+    assert!(!parsed.lockdown.is_active());
+    assert_eq!(parsed.settings.opacity, 1.0);
+    assert_eq!(parsed.settings.view_mode, ViewMode::Pill);
+    // Protected process stripped; Riot Client NOT silently re-inserted on v2:
+    assert!(parsed.guarded_apps.is_empty());
+    assert!(check_invariants(&parsed).is_ok());
+
+    // Wire serialization preserves compactMode derived from viewMode:
+    let serialized = serde_json::to_value(&parsed).unwrap();
+    assert_eq!(serialized["settings"]["viewMode"], "pill");
+    assert_eq!(serialized["settings"]["compactMode"], true);
+    assert_eq!(serialized["lockdown"]["active"], false);
+    assert!(serialized["lockdown"]["endsAt"].is_null());
+}
+
+#[test]
+fn ipc_envelope_deserializes_nullable_patch_fields_precisely() {
+    // Explicit null sets dailyLimitMinutes to FocusOnly (Some(None)).
+    let set_null: IpcEnvelope = serde_json::from_value(json!({
+        "id": 1,
+        "method": "guard:update",
+        "args": { "id": "app-1", "patch": { "dailyLimitMinutes": null } }
+    }))
+    .unwrap();
+    match set_null.command {
+        IpcCommand::GuardUpdate(args) => assert_eq!(args.patch.daily_limit_minutes, Some(None)),
+        other => panic!("unexpected command: {other:?}"),
+    }
+
+    // Omitted field leaves dailyLimitMinutes untouched (None).
+    let omitted: IpcEnvelope = serde_json::from_value(json!({
+        "id": 2,
+        "method": "guard:update",
+        "args": { "id": "app-1", "patch": { "enabled": true } }
+    }))
+    .unwrap();
+    match omitted.command {
+        IpcCommand::GuardUpdate(args) => assert_eq!(args.patch.daily_limit_minutes, None),
+        other => panic!("unexpected command: {other:?}"),
+    }
+
+    // Protected process names are all rejected via guard:add.
+    let now = fixed_time();
+    let today = "2026-06-15";
+    let mut state = default_state(now, today);
+    for protected in PROTECTED_PROCESSES {
+        let res = dispatch_domain_command(
+            &mut state,
+            IpcCommand::GuardAdd(AddGuardedAppArgs {
+                name: "Test".into(),
+                process_name: (*protected).into(),
+                extra_processes: None,
+                skip_if_running: None,
+                safe_note: None,
+                daily_limit_minutes: Some(0),
+                block_during_focus: Some(true),
+            }),
+            now,
+            today,
+        );
+        assert_eq!(
+            res.response["ok"], false,
+            "protected process {protected} was accepted!"
+        );
+    }
+
+    // Apply sync with active task cleared preserves invariants.
+    let remote = default_state(now, today);
+    dispatch_domain_command(
+        &mut state,
+        IpcCommand::TimerConfig(TimerConfigPatch {
+            active_task_id: Some(None),
+            ..Default::default()
+        }),
+        now,
+        today,
+    );
+    dispatch_domain_command(
+        &mut state,
+        IpcCommand::StateApplySync(ApplySyncedStateArgs { state: remote }),
+        now,
+        today,
+    );
+    assert!(check_invariants(&state).is_ok());
+
+    // Duplicate domain rejected cleanly.
+    let dup = dispatch_domain_command(
+        &mut state,
+        IpcCommand::SitesAdd(AddGuardedSiteArgs {
+            name: "X".into(),
+            domain: "https://www.X.com/home?foo=bar".into(),
+            always_block: false,
+        }),
+        now,
+        today,
+    );
+    assert_eq!(dup.response["ok"], false);
+}
+
+#[test]
+fn init_script_wire_contract_deserializes_every_ipc_method() {
+    let now = fixed_time();
+    let today = "2026-06-15";
+    let sample_state = default_state(now, today);
+
+    // Every message mirrors the exact `{ id, method, args }` JSON emitted by `INIT_SCRIPT`.
+    let wire_messages = vec![
+        json!({ "id": 1, "method": "state:get", "args": {} }),
+        json!({ "id": 2, "method": "state:get" }),
+        json!({ "id": 3, "method": "tasks:add", "args": { "title": "Ship release", "tag": "work" } }),
+        json!({ "id": 4, "method": "tasks:update", "args": { "id": "t1", "patch": { "completed": true } } }),
+        json!({ "id": 5, "method": "tasks:delete", "args": { "id": "t1" } }),
+        json!({ "id": 6, "method": "tasks:reorder", "args": { "id": "t1", "direction": "up" } }),
+        json!({ "id": 7, "method": "tasks:reorder-list", "args": { "orderedIds": ["t1", "t2"] } }),
+        json!({ "id": 8, "method": "timer:start", "args": {} }),
+        json!({ "id": 9, "method": "timer:start", "args": { "taskId": "t1", "mode": "focus", "targetMinutes": 25 } }),
+        json!({ "id": 10, "method": "timer:pause", "args": {} }),
+        json!({ "id": 11, "method": "timer:stop-and-log", "args": {} }),
+        json!({ "id": 12, "method": "timer:reset", "args": {} }),
+        json!({ "id": 13, "method": "timer:config", "args": { "activeTaskId": null, "autoLockGuard": true } }),
+        json!({ "id": 14, "method": "guard:running-apps", "args": {} }),
+        json!({ "id": 15, "method": "guard:add", "args": { "name": "Slack", "processName": "slack.exe", "dailyLimitMinutes": null, "blockDuringFocus": true } }),
+        json!({ "id": 16, "method": "guard:update", "args": { "id": "a1", "patch": { "enabled": true, "dailyLimitMinutes": 0 } } }),
+        json!({ "id": 17, "method": "guard:delete", "args": { "id": "a1" } }),
+        json!({ "id": 18, "method": "sites:add", "args": { "name": "", "domain": "news.ycombinator.com", "alwaysBlock": false } }),
+        json!({ "id": 19, "method": "sites:update", "args": { "id": "s1", "patch": { "alwaysBlock": true } } }),
+        json!({ "id": 20, "method": "sites:delete", "args": { "id": "s1" } }),
+        json!({ "id": 21, "method": "sites:sync-hosts", "args": { "mode": "apply" } }),
+        json!({ "id": 22, "method": "guard:start-lockdown", "args": { "durationMinutes": 60, "strictMode": true } }),
+        json!({ "id": 23, "method": "guard:stop-lockdown", "args": {} }),
+        json!({ "id": 24, "method": "settings:update", "args": { "alwaysOnTop": false, "opacity": 0.9 } }),
+        json!({ "id": 25, "method": "window:set-view-mode", "args": { "mode": "pill" } }),
+        json!({ "id": 26, "method": "window:set-mini-expanded", "args": { "expanded": true } }),
+        json!({ "id": 27, "method": "window:hide-to-tray", "args": {} }),
+        json!({ "id": 28, "method": "window:drag", "args": {} }),
+        json!({ "id": 29, "method": "app:quit", "args": { "force": false } }),
+        json!({ "id": 30, "method": "app:open-data-folder", "args": {} }),
+        json!({ "id": 31, "method": "sync:get-config", "args": {} }),
+        json!({ "id": 32, "method": "sync:set-config", "args": { "config": { "serverUrl": "https://focused-api.christianw.dev", "email": null, "sessionToken": null, "csrfToken": null, "deviceId": "dev-1", "revision": 0, "lastSyncedAt": null } } }),
+        json!({ "id": 33, "method": "state:apply-sync", "args": { "state": sample_state } }),
+    ];
+
+    for msg in wire_messages {
+        let parsed: Result<IpcEnvelope, _> = serde_json::from_value(msg.clone());
+        assert!(
+            parsed.is_ok(),
+            "failed to deserialize INIT_SCRIPT IPC message {msg}: {:?}",
+            parsed.err()
+        );
+    }
+
+    // Also verify StateApplySync clears remote `isRunningNow` flags.
+    let mut local = default_state(now, today);
+    let mut remote = default_state(now, today);
+    remote.guarded_apps[0].is_running_now = true;
+    dispatch_domain_command(
+        &mut local,
+        IpcCommand::StateApplySync(ApplySyncedStateArgs { state: remote }),
+        now,
+        today,
+    );
+    assert!(local.guarded_apps.iter().all(|a| !a.is_running_now));
+}

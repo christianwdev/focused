@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend-and-core:
+    name: TypeScript + Rust Core (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: TypeScript lint, format, typecheck, knip, and tests
+        run: bun run check:ts
+
+      - name: Build frontend bundle
+        run: bun run build:renderer
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-rust
+
+      - name: Check Rust formatting
+        working-directory: src-rust
+        run: cargo fmt --check
+
+      - name: Clippy (platform-agnostic core & tests)
+        working-directory: src-rust
+        run: cargo clippy --lib --tests -- -D warnings
+
+      - name: Run domain integration, property, and simulation tests
+        working-directory: src-rust
+        run: cargo test --lib --tests
+
+  windows-native:
+    name: Windows Native Binary
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install and build renderer
+        run: |
+          bun install --frozen-lockfile
+          bun run build:renderer
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-rust
+
+      - name: Rust format, clippy, and full test suite
+        working-directory: src-rust
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+      - name: Build Windows release binary
+        working-directory: src-rust
+        run: cargo build --release

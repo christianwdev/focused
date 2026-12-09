@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'bun:test';
+import * as fc from 'fast-check';
+import { computeStreak, formatClock, formatDurationCompact, getTodayKey } from './format';
+import { formatDurationLabel, looksLikeWebsite } from './guardInput';
+import { extractInlineHashTag, getTagColor, parseTrailingHash } from './tags';
+
+describe('format utilities', () => {
+  it('formats clocks accurately across minutes and hours', () => {
+    expect(formatClock(-10)).toBe('00:00');
+    expect(formatClock(0)).toBe('00:00');
+    expect(formatClock(65)).toBe('01:05');
+    expect(formatClock(3661)).toBe('01:01:01');
+  });
+
+  it('always produces valid HH:MM:SS or MM:SS clock output for any non-negative seconds', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 359_999 }), secs => {
+        const out = formatClock(secs);
+        expect(out).toMatch(/^(?:\d{2,}:)?\d{2}:\d{2}$/);
+      }),
+    );
+  });
+
+  it('formats compact durations with expected units', () => {
+    expect(formatDurationCompact(0)).toBe('0s');
+    expect(formatDurationCompact(59)).toBe('59s');
+    expect(formatDurationCompact(60)).toBe('1m');
+    expect(formatDurationCompact(3600)).toBe('1h');
+    expect(formatDurationCompact(5400)).toBe('1h 30m');
+  });
+
+  it('computes streaks preserving yesterday when today has not yet reached 5m', () => {
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    const twoDaysAgo = new Date(today);
+    twoDaysAgo.setDate(today.getDate() - 2);
+
+    const streak = computeStreak({
+      [getTodayKey(today)]: { workedSeconds: 120 },
+      [getTodayKey(yesterday)]: { workedSeconds: 600 },
+      [getTodayKey(twoDaysAgo)]: { workedSeconds: 1800 },
+    });
+    expect(streak).toBe(2);
+  });
+});
+
+describe('tag and guard input helpers', () => {
+  it('assigns deterministic colors for any tag string', () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 32 }), tag => {
+        const color = getTagColor(tag);
+        expect(color).toMatch(/^#[0-9a-f]{6}$/);
+        expect(getTagColor(tag)).toBe(color);
+      }),
+    );
+  });
+
+  it('extracts inline hashtags without leaving double spaces', () => {
+    expect(extractInlineHashTag('Ship #infra CI pipeline')).toEqual({
+      cleanTitle: 'Ship CI pipeline',
+      extractedTag: 'infra',
+    });
+    expect(extractInlineHashTag('Plain task')).toEqual({
+      cleanTitle: 'Plain task',
+      extractedTag: null,
+    });
+  });
+
+  it('parses trailing hash autocomplete tokens', () => {
+    expect(parseTrailingHash('Write docs #Fo')).toEqual({ query: 'fo', startIndex: 11 });
+    expect(parseTrailingHash('Write docs #')).toEqual({ query: '', startIndex: 11 });
+    expect(parseTrailingHash('No hash here')).toBeNull();
+  });
+
+  it('distinguishes websites from Windows executables', () => {
+    expect(looksLikeWebsite('x.com')).toBe(true);
+    expect(looksLikeWebsite('https://youtube.com/watch?v=1')).toBe(true);
+    expect(looksLikeWebsite('discord.exe')).toBe(false);
+    expect(looksLikeWebsite('DISCORD.EXE')).toBe(false);
+    expect(looksLikeWebsite('steam')).toBe(false);
+    expect(formatDurationLabel(45)).toBe('45m');
+    expect(formatDurationLabel(120)).toBe('2h');
+  });
+});

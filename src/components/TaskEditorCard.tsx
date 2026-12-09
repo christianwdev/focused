@@ -13,56 +13,17 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { TaskItem } from '../../shared/types';
+import type { TaskItem, TaskPatch } from '../../shared/types';
 import { formatDurationCompact } from '../utils/format';
+import { parseTaskNotes, serializeTaskNotes, type SubStep } from '../utils/taskNotes';
 import { TagPopover } from './TagPopover';
-
-export interface SubStep {
-  text: string;
-  done: boolean;
-}
-
-export function parseTaskNotes(raw: string): { body: string; steps: SubStep[] } {
-  if (!raw) return { body: '', steps: [] };
-  const lines = raw.split(/\r?\n/);
-  const bodyLines: string[] = [];
-  const steps: SubStep[] = [];
-
-  for (const line of lines) {
-    const m = line.match(/^\s*(?:-\s*)?\[([ xX])\]\s+(.*)$/);
-    if (m) {
-      steps.push({ done: m[1].toLowerCase() === 'x', text: m[2] });
-    } else {
-      bodyLines.push(line);
-    }
-  }
-
-  return {
-    body: bodyLines.join('\n').trimEnd(),
-    steps,
-  };
-}
-
-export function serializeTaskNotes(body: string, steps: SubStep[]): string {
-  const parts: string[] = [];
-  const trimmedBody = body.trimEnd();
-  if (trimmedBody) parts.push(trimmedBody);
-  for (const s of steps) {
-    if (s.text.trim()) {
-      parts.push(`[${s.done ? 'x' : ' '}] ${s.text.trim()}`);
-    }
-  }
-  return parts.join('\n');
-}
 
 interface TaskEditorCardProps {
   task: TaskItem;
   allTags: string[];
   getTagColor: (tag: string) => string;
   isRunningThis: boolean;
-  onUpdate: (
-    patch: Partial<Pick<TaskItem, 'title' | 'tag' | 'notes' | 'completed' | 'pinned' | 'daily'>>,
-  ) => Promise<void>;
+  onUpdate: (patch: TaskPatch) => Promise<void>;
   onDelete: () => Promise<void>;
   onReorder: (dir: 'up' | 'down') => Promise<void>;
   onFocus: () => Promise<void>;

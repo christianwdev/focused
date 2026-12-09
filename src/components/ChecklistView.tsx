@@ -14,66 +14,23 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { AppState, TaskItem } from '../../shared/types';
+import type { AppState, TaskItem, TaskPatch } from '../../shared/types';
+import { usePointerDrag } from '../hooks/usePointerDrag';
 import { formatDurationCompact } from '../utils/format';
-import { parseTaskNotes, serializeTaskNotes, TaskEditorCard } from './TaskEditorCard';
+import { extractInlineHashTag, getTagColor, parseTrailingHash } from '../utils/tags';
+import { parseTaskNotes, serializeTaskNotes } from '../utils/taskNotes';
+import { TaskEditorCard } from './TaskEditorCard';
 import { TagPopover } from './TagPopover';
 
 interface ChecklistViewProps {
   state: AppState;
   onAddTask: (title: string, tag: string) => Promise<void>;
-  onUpdateTask: (
-    id: string,
-    patch: Partial<Pick<TaskItem, 'title' | 'tag' | 'notes' | 'completed' | 'pinned' | 'daily'>>,
-  ) => Promise<void>;
+  onUpdateTask: (id: string, patch: TaskPatch) => Promise<void>;
   onDeleteTask: (id: string) => Promise<void>;
   onReorderTask: (id: string, direction: 'up' | 'down') => Promise<void>;
   onReorderList: (orderedIds: string[]) => Promise<void>;
   onFocusTask: (taskId: string) => Promise<void>;
   onPauseTimer: () => Promise<void>;
-}
-
-const TAG_PALETTE = ['#38bdf8', '#a78bfa', '#f5a524', '#2dd4a0', '#fb7185', '#60a5fa'];
-
-export function getTagColor(tag: string): string {
-  let hash = 0;
-  for (let i = 0; i < tag.length; i++) {
-    hash = (hash * 31 + tag.charCodeAt(i)) | 0;
-  }
-  return TAG_PALETTE[Math.abs(hash) % TAG_PALETTE.length];
-}
-
-function parseTrailingHash(text: string): { query: string; startIndex: number } | null {
-  const m = text.match(/(?:^|\s)#([a-zA-Z0-9_-]*)$/);
-  if (!m) return null;
-  const hashPos = text.lastIndexOf('#');
-  return { query: m[1].toLowerCase(), startIndex: hashPos };
-}
-
-function extractInlineHashTag(text: string): { cleanTitle: string; extractedTag: string | null } {
-  const m = text.match(/(?:^|\s)#([a-zA-Z0-9_-]{1,24})(?=\s|$)/);
-  if (!m) return { cleanTitle: text.trim(), extractedTag: null };
-  const extractedTag = m[1];
-  const cleanTitle = text.replace(m[0], ' ').replace(/\s+/g, ' ').trim();
-  return { cleanTitle, extractedTag };
-}
-
-interface FloatingDragState {
-  task: TaskItem;
-  originIndex: number;
-  targetIndex: number;
-  startX: number;
-  startY: number;
-  lastX: number;
-  lastY: number;
-  tilt: number;
-  offsetX: number;
-  offsetY: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  active: boolean; // flips true once pointer moves > 5px
 }
 
 type SparkStyle = React.CSSProperties & { '--a': string };
@@ -103,12 +60,6 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const deleteTimerRef = useRef<number | null>(null);
 
-  // Physical floating card drag state
-  const [drag, setDrag] = useState<FloatingDragState | null>(null);
-  const dragRef = useRef<FloatingDragState | null>(null);
-  const suppressClickUntilRef = useRef<number>(0);
-  const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
-
   const inputRef = useRef<HTMLInputElement | null>(null);
   const timersRef = useRef<Record<string, number>>({});
 
@@ -127,26 +78,6 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
       setConfirmDeleteId(cur => (cur === taskId ? null : cur));
     }, 3200);
   };
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
-        e.preventDefault();
-        setEditingTaskId(null);
-        inputRef.current?.focus();
-      } else if (e.key === 'Escape') {
-        setEditingTaskId(null);
-        setTagDropdown(null);
-        setConfirmDeleteId(null);
-        if (dragRef.current) {
-          dragRef.current = null;
-          setDrag(null);
-        }
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
 
   const allTags = useMemo(() => {
     const set = new Set<string>();
@@ -190,138 +121,37 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
     return { activeTasks: active, doneTasks: done };
   }, [state.tasks, selectedTag]);
 
-  // Compute live visually reordered list while dragging so surrounding cards smoothly part!
-  const displayedActiveTasks = useMemo(() => {
-    if (!drag || !drag.active) return activeTasks;
-    const without = activeTasks.filter(t => t.id !== drag.task.id);
-    const idx = Math.max(0, Math.min(without.length, drag.targetIndex));
-    const copy = [...without];
-    copy.splice(idx, 0, drag.task);
-    return copy;
-  }, [activeTasks, drag]);
+  const {
+    drag,
+    displayedActiveTasks,
+    rowRefs,
+    suppressClickUntilRef,
+    startPointerDrag,
+    cancelDrag,
+  } = usePointerDrag({
+    activeTasks,
+    completingIds,
+    editingTaskId,
+    onUpdateTask,
+    onReorderList,
+  });
 
-  // Global pointer move / up listeners for physical floating drag
   useEffect(() => {
-    if (!drag) return undefined;
-
-    const onPointerMove = (e: PointerEvent) => {
-      const cur = dragRef.current;
-      if (!cur) return;
-
-      const dx = e.clientX - cur.startX;
-      const dy = e.clientY - cur.startY;
-      const nowActive = cur.active || Math.hypot(dx, dy) > 5;
-
-      if (!nowActive) return;
-
-      const nextX = e.clientX - cur.offsetX;
-      const nextY = e.clientY - cur.offsetY;
-      const centerY = nextY + cur.height / 2;
-
-      // Velocity-reactive slant with smooth damping (base +1.6deg pickup tilt + horizontal/vertical sway)
-      const vx = e.clientX - cur.lastX;
-      const vy = e.clientY - cur.lastY;
-      const rawTilt = 1.6 + vx * 0.24 + vy * 0.05;
-      const clampedTilt = Math.max(-5.5, Math.min(5.5, rawTilt));
-      const smoothedTilt = cur.tilt * 0.72 + clampedTilt * 0.28;
-
-      // Find which slot centerY falls into among the other active tasks
-      const others = activeTasks.filter(t => t.id !== cur.task.id);
-      let nextTarget = others.length;
-      for (let i = 0; i < others.length; i++) {
-        const el = rowRefs.current[others[i].id];
-        if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        const mid = rect.top + rect.height / 2;
-        if (centerY < mid) {
-          nextTarget = i;
-          break;
-        }
-      }
-
-      const updated: FloatingDragState = {
-        ...cur,
-        active: true,
-        lastX: e.clientX,
-        lastY: e.clientY,
-        tilt: smoothedTilt,
-        x: nextX,
-        y: nextY,
-        targetIndex: nextTarget,
-      };
-      dragRef.current = updated;
-      setDrag(updated);
-    };
-
-    const onPointerUp = () => {
-      const cur = dragRef.current;
-      dragRef.current = null;
-      setDrag(null);
-
-      if (!cur || !cur.active) return;
-
-      suppressClickUntilRef.current = Date.now() + 180;
-
-      if (cur.targetIndex !== cur.originIndex) {
-        const without = activeTasks.filter(t => t.id !== cur.task.id);
-        const clamped = Math.max(0, Math.min(without.length, cur.targetIndex));
-        const neighbor = without[clamped] ?? without[clamped - 1];
-        const nextIds = without.map(t => t.id);
-        nextIds.splice(clamped, 0, cur.task.id);
-
-        void (async () => {
-          if (neighbor && cur.task.pinned !== neighbor.pinned) {
-            await onUpdateTask(cur.task.id, { pinned: neighbor.pinned });
-          }
-          await onReorderList(nextIds);
-        })();
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        setEditingTaskId(null);
+        inputRef.current?.focus();
+      } else if (e.key === 'Escape') {
+        setEditingTaskId(null);
+        setTagDropdown(null);
+        setConfirmDeleteId(null);
+        cancelDrag();
       }
     };
-
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', onPointerUp);
-    return () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onPointerUp);
-    };
-  }, [Boolean(drag), activeTasks, onReorderList, onUpdateTask]);
-
-  const startPointerDrag = (e: React.PointerEvent<HTMLElement>, task: TaskItem, index: number) => {
-    if (e.button !== 0 || task.completed || completingIds[task.id] || editingTaskId === task.id) {
-      return;
-    }
-    if (
-      e.target instanceof HTMLElement &&
-      e.target.closest('button, input, textarea, select, .inline-substeps-tree')
-    ) {
-      return;
-    }
-    const rowEl = rowRefs.current[task.id];
-    if (!rowEl) return;
-    const rect = rowEl.getBoundingClientRect();
-
-    const initial: FloatingDragState = {
-      task,
-      originIndex: index,
-      targetIndex: index,
-      startX: e.clientX,
-      startY: e.clientY,
-      lastX: e.clientX,
-      lastY: e.clientY,
-      tilt: 1.8,
-      offsetX: e.clientX - rect.left,
-      offsetY: e.clientY - rect.top,
-      x: rect.left,
-      y: rect.top,
-      width: rect.width,
-      height: rect.height,
-      active: false,
-    };
-    dragRef.current = initial;
-    setDrag(initial);
-  };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [cancelDrag]);
 
   const effectivePendingTag = pendingTag || (selectedTag !== 'all' ? selectedTag : '');
 
@@ -347,7 +177,8 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({
       }
       if (e.key === 'Tab' || e.key === 'Enter') {
         e.preventDefault();
-        applyAutocompleteTag(acOptions[acIndex]?.label ?? acOptions[0].label);
+        const picked = acOptions[acIndex] ?? acOptions[0];
+        if (picked) applyAutocompleteTag(picked.label);
         return;
       }
     }

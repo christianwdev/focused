@@ -19,32 +19,25 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
-import type { AppState, GuardedApp, GuardedSite, RunningProcessInfo } from '../../shared/types';
+import type {
+  AddGuardedAppPayload,
+  AppState,
+  GuardedAppPatch,
+  GuardedSitePatch,
+  RunningProcessInfo,
+} from '../../shared/types';
 import { formatClock, formatDurationCompact, formatTimeOfDay } from '../utils/format';
+import { formatDurationLabel, looksLikeWebsite } from '../utils/guardInput';
 
 interface GuardViewProps {
   state: AppState;
   onError: (msg: string) => void;
-  onInfo: (msg: string) => void;
-  onAddApp: (payload: {
-    name: string;
-    processName: string;
-    extraProcesses?: string[];
-    skipIfRunning?: string[];
-    safeNote?: string;
-    dailyLimitMinutes: number | null;
-    blockDuringFocus?: boolean;
-  }) => Promise<boolean>;
-  onUpdateApp: (
-    id: string,
-    patch: Partial<Pick<GuardedApp, 'name' | 'dailyLimitMinutes' | 'enabled' | 'blockDuringFocus'>>,
-  ) => Promise<void>;
+  onGetRunningApps: () => Promise<RunningProcessInfo[]>;
+  onAddApp: (payload: AddGuardedAppPayload) => Promise<boolean>;
+  onUpdateApp: (id: string, patch: GuardedAppPatch) => Promise<void>;
   onDeleteApp: (id: string) => Promise<void>;
   onAddSite: (payload: { name: string; domain: string; alwaysBlock?: boolean }) => Promise<boolean>;
-  onUpdateSite: (
-    id: string,
-    patch: Partial<Pick<GuardedSite, 'enabled' | 'blockDuringFocus' | 'alwaysBlock'>>,
-  ) => Promise<void>;
+  onUpdateSite: (id: string, patch: GuardedSitePatch) => Promise<void>;
   onDeleteSite: (id: string) => Promise<void>;
   onSyncHosts: (mode: 'apply' | 'clear') => Promise<void>;
   onStartLockdown: (durationMinutes: number, strictMode: boolean) => Promise<void>;
@@ -100,21 +93,10 @@ const QUICK_PRESETS: QuickPreset[] = [
 
 const OVERRIDE_PHRASE = 'i choose to break focus';
 
-function formatDurationLabel(mins: number): string {
-  if (mins >= 60 && mins % 60 === 0) return `${String(mins / 60)}h`;
-  return `${String(mins)}m`;
-}
-
-function looksLikeWebsite(raw: string): boolean {
-  const lower = raw.trim().toLowerCase();
-  if (lower.endsWith('.exe')) return false;
-  if (lower.startsWith('http://') || lower.startsWith('https://')) return true;
-  return lower.includes('.');
-}
-
 export const GuardView: React.FC<GuardViewProps> = ({
   state,
   onError,
+  onGetRunningApps,
   onAddApp,
   onUpdateApp,
   onDeleteApp,
@@ -195,7 +177,7 @@ export const GuardView: React.FC<GuardViewProps> = ({
   const handleScanRunning = async () => {
     setScanning(true);
     try {
-      const list = await window.lockin.getRunningApps();
+      const list = await onGetRunningApps();
       setRunningApps(list);
     } catch {
       onError('Could not scan running Windows apps.');

@@ -8,12 +8,16 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "lint": "bun --bun oxlint --type-aware",
-    "lint:fix": "bun --bun oxlint --type-aware --fix",
+    "lint": "bun --bun oxlint --type-aware src shared",
+    "lint:fix": "bun --bun oxlint --type-aware --fix src shared",
     "format": "bun --bun oxfmt",
     "format:check": "bun --bun oxfmt --check",
     "knip": "knip",
+    "test": "bun test",
+    "check:ts": "bun run lint && bun run format:check && bun run typecheck && bun run knip && bun run test",
+    "check:rust": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/rust-check.ps1",
     "check": "bun run lint && bun run format:check && bun run typecheck && bun run knip",
+    "check:all": "bun run check:ts && bun run check:rust",
     "build:renderer": "vite build",
     "build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1",
     "deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Deploy"
@@ -24,10 +28,12 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@types/bun": "^1.4.5",
     "@types/node": "^22.10.2",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",
+    "fast-check": "^4.11.0",
     "knip": "6.43.0",
     "oxfmt": "0.75.0",
     "oxlint": "1.90.0",
