@@ -12,8 +12,15 @@ const DEFAULT_MINI_HEIGHT_PX = 56;
 const SECONDS_PER_MINUTE = 60;
 
 export function CompactChecklist() {
-  const { state, openTasks, actions, onToggleTimer, onSetViewMode, onSetMiniExpanded } =
-    useFocused();
+  const {
+    state,
+    openTasks,
+    actions,
+    miniPlacement,
+    onToggleTimer,
+    onSetViewMode,
+    onSetMiniExpanded,
+  } = useFocused();
 
   const [queueOpen, setQueueOpen] = useState(false);
   const [drawerOpened, setDrawerOpened] = useState(false);
@@ -107,15 +114,20 @@ export function CompactChecklist() {
 
   const modeClass = getModeClass(state.lockdown.active, state.timer.running);
   const activeCompleting = activeTask ? (completingIds[activeTask.id] ?? false) : false;
+  const openUp = miniPlacement === 'up';
 
   return (
-    <div className="hud-mini-frame">
-      <div ref={cardRef} className={`hud-mini-card ${modeClass} ${drawerVisible ? 'is-open' : ''}`}>
+    <div className={`hud-mini-frame ${openUp ? 'open-up' : ''}`}>
+      <div
+        ref={cardRef}
+        className={`hud-mini-card ${modeClass} ${openUp ? 'open-up' : ''} ${drawerVisible ? 'is-open' : ''}`}
+      >
         <MiniHeroBar
           activeTask={activeTask}
           activeCompleting={activeCompleting}
           upNextCount={upNextTasks.length}
           drawerOpen={effectiveOpen}
+          openUp={openUp}
           remainingSeconds={remainingSeconds}
           progressPct={progressPct}
           onCompleteActive={handleCheck}

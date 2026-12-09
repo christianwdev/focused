@@ -4,6 +4,7 @@ use crate::win32;
 use crate::window::WindowGeometry;
 use crate::{lock_state, UserEvent};
 use chrono::Utc;
+use focused::domain::geometry::MiniDrawerDirection;
 use focused::domain::guard::is_strict_lock;
 use focused::domain::ipc::{
     dispatch_domain_command, HostsSyncMode, IpcCommand, IpcEnvelope, SideEffect,
@@ -23,6 +24,7 @@ const INIT_SCRIPT: &str = r#"
   let nextId = 1;
   const pending = new Map();
   const listeners = new Set();
+  const placementListeners = new Set();
 
   window.__lockinResolve = function (id, payload) {
     const entry = pending.get(id);
@@ -34,6 +36,12 @@ const INIT_SCRIPT: &str = r#"
   window.__lockinPushState = function (state) {
     for (const cb of listeners) {
       try { cb(state); } catch (e) {}
+    }
+  };
+
+  window.__lockinMiniPlacement = function (direction) {
+    for (const cb of placementListeners) {
+      try { cb(direction); } catch (e) {}
     }
   };
 
@@ -91,6 +99,11 @@ const INIT_SCRIPT: &str = r#"
     updateSettings: (patch) => call('settings:update', patch),
     setViewMode: (mode) => call('window:set-view-mode', { mode }),
     setMiniExpanded: (expanded) => call('window:set-mini-expanded', { expanded: Boolean(expanded) }),
+    getMiniPlacement: () => call('window:get-mini-placement'),
+    onMiniPlacement: (cb) => {
+      placementListeners.add(cb);
+      return () => placementListeners.delete(cb);
+    },
     minimizeToTray: () => call('window:hide-to-tray'),
     quitApp: (force) => call('app:quit', { force: Boolean(force) }),
     openDataFolder: () => call('app:open-data-folder'),
@@ -129,6 +142,14 @@ pub fn build_webview(window: &Window, proxy: EventLoopProxy<UserEvent>) -> WebVi
 pub fn push_state_json_to_webview(webview: &WebView, json_str: &str) {
     let js = format!("window.__lockinPushState && window.__lockinPushState({json_str});");
     let _ = webview.evaluate_script(&js);
+}
+
+pub fn push_mini_placement(webview: &WebView, dir: MiniDrawerDirection) {
+    if let Ok(json_str) = serde_json::to_string(&dir) {
+        let js =
+            format!("window.__lockinMiniPlacement && window.__lockinMiniPlacement({json_str});");
+        let _ = webview.evaluate_script(&js);
+    }
 }
 
 pub fn resolve_ipc(webview: &WebView, id: u64, payload: &Value) {
@@ -187,6 +208,21 @@ pub fn handle_ipc_message(raw: &str, ctx: &mut ShellContext<'_>) {
             }
             store::save_sync_config(&cfg);
             let val = serde_json::to_value(&cfg).unwrap_or(Value::Null);
+            resolve_ipc(ctx.webview, envelope.id, &val);
+        }
+
+        IpcCommand::WindowGetMiniPlacement => {
+            let dir = ctx.geometry.current_mini_direction(ctx.window, ctx.hwnd);
+            let val = serde_json::to_value(dir).unwrap_or_else(|_| json!("down"));
+            resolve_ipc(ctx.webview, envelope.id, &val);
+        }
+
+        IpcCommand::WindowSetMiniExpanded(args) => {
+            let view_mode = lock_state(ctx.state).settings.view_mode;
+            let dir =
+                ctx.geometry
+                    .apply_mini_expanded(ctx.window, ctx.hwnd, view_mode, args.expanded);
+            let val = serde_json::to_value(dir).unwrap_or_else(|_| json!("down"));
             resolve_ipc(ctx.webview, envelope.id, &val);
         }
 
@@ -291,9 +327,13 @@ fn execute_side_effects(state: &AppState, effects: Vec<SideEffect>, ctx: &mut Sh
             }
             SideEffect::ApplyViewMode(next_mode) => {
                 ctx.geometry.apply_mode(ctx.window, ctx.hwnd, next_mode);
+                if next_mode.is_compact() {
+                    let dir = ctx.geometry.current_mini_direction(ctx.window, ctx.hwnd);
+                    push_mini_placement(ctx.webview, dir);
+                }
             }
             SideEffect::SetMiniExpanded(next_expanded) => {
-                ctx.geometry.apply_mini_expanded(
+                let _ = ctx.geometry.apply_mini_expanded(
                     ctx.window,
                     ctx.hwnd,
                     state.settings.view_mode,

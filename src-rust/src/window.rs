@@ -2,6 +2,9 @@ use crate::store;
 use crate::tray;
 use crate::win32;
 use crate::UserEvent;
+use focused::domain::geometry::{
+    compute_mini_drawer_bounds, preferred_mini_drawer_direction, MiniDrawerDirection,
+};
 use focused::domain::models::ViewMode;
 use std::time::Duration as StdDuration;
 use tao::dpi::{LogicalPosition, LogicalSize, PhysicalSize};
@@ -17,10 +20,13 @@ const FULL_DEFAULT_H: f64 = 680.0;
 const MINI_W: f64 = 344.0;
 const MINI_H_COLLAPSED: f64 = 64.0;
 const MINI_H_EXPANDED: f64 = 220.0;
+const WORK_AREA_PAD_PX: i32 = 8;
 
 pub struct WindowGeometry {
     full_saved_size: PhysicalSize<u32>,
     mini_expanded: bool,
+    mini_opened_up: bool,
+    last_mini_direction: MiniDrawerDirection,
 }
 
 impl WindowGeometry {
@@ -28,6 +34,8 @@ impl WindowGeometry {
         Self {
             full_saved_size: PhysicalSize::new(0, 0),
             mini_expanded: false,
+            mini_opened_up: false,
+            last_mini_direction: MiniDrawerDirection::Down,
         }
     }
 
@@ -40,16 +48,21 @@ impl WindowGeometry {
         let scale = window.scale_factor();
         let (target_w, target_h) = if !next_is_full {
             self.mini_expanded = false;
+            self.mini_opened_up = false;
             (
                 (MINI_W * scale).round() as i32,
                 (MINI_H_COLLAPSED * scale).round() as i32,
             )
         } else if self.full_saved_size.width >= 340 && self.full_saved_size.height >= 420 {
+            self.mini_expanded = false;
+            self.mini_opened_up = false;
             (
                 self.full_saved_size.width as i32,
                 self.full_saved_size.height as i32,
             )
         } else {
+            self.mini_expanded = false;
+            self.mini_opened_up = false;
             (
                 (FULL_DEFAULT_W * scale).round() as i32,
                 (FULL_DEFAULT_H * scale).round() as i32,
@@ -65,32 +78,108 @@ impl WindowGeometry {
         win32::set_window_bounds_async(hwnd, target_pos, target_w, target_h);
     }
 
+    /// Computes the current preferred mini-drawer direction (`Down` or `Up`) based on monitor space.
+    pub fn current_mini_direction(&mut self, window: &Window, hwnd: HWND) -> MiniDrawerDirection {
+        if self.mini_expanded {
+            return if self.mini_opened_up {
+                MiniDrawerDirection::Up
+            } else {
+                MiniDrawerDirection::Down
+            };
+        }
+
+        let scale = window.scale_factor();
+        let collapsed_h = (MINI_H_COLLAPSED * scale).round() as i32;
+        let expanded_h = (MINI_H_EXPANDED * scale).round() as i32;
+        let dir = win32::get_window_and_work_area(hwnd)
+            .map(|(rect, work)| {
+                preferred_mini_drawer_direction(
+                    rect,
+                    work,
+                    collapsed_h,
+                    expanded_h,
+                    WORK_AREA_PAD_PX,
+                )
+            })
+            .unwrap_or(MiniDrawerDirection::Down);
+
+        self.last_mini_direction = dir;
+        dir
+    }
+
+    /// Returns `Some(new_dir)` only when moving the collapsed pill crosses the flip threshold.
+    pub fn sync_moved_mini_direction(
+        &mut self,
+        window: &Window,
+        hwnd: HWND,
+        view_mode: ViewMode,
+    ) -> Option<MiniDrawerDirection> {
+        if !view_mode.is_compact() || self.mini_expanded {
+            return None;
+        }
+        let prev = self.last_mini_direction;
+        let next = self.current_mini_direction(window, hwnd);
+        if next != prev {
+            Some(next)
+        } else {
+            None
+        }
+    }
+
     pub fn apply_mini_expanded(
         &mut self,
         window: &Window,
         hwnd: HWND,
         view_mode: ViewMode,
         next_expanded: bool,
-    ) {
-        if view_mode.is_compact() && next_expanded != self.mini_expanded {
+    ) -> MiniDrawerDirection {
+        if !view_mode.is_compact() {
             self.mini_expanded = next_expanded;
-            let h = if self.mini_expanded {
-                MINI_H_EXPANDED
-            } else {
-                MINI_H_COLLAPSED
-            };
-            let scale = window.scale_factor();
-            let pw = (MINI_W * scale).round() as i32;
-            let ph = (h * scale).round() as i32;
-            let target_pos = if self.mini_expanded {
-                win32::compute_top_left_safe_pos(hwnd, pw, ph)
-            } else {
-                None
-            };
-            win32::set_window_bounds_async(hwnd, target_pos, pw, ph);
-        } else {
-            self.mini_expanded = next_expanded;
+            self.mini_opened_up = false;
+            return MiniDrawerDirection::Down;
         }
+
+        if next_expanded == self.mini_expanded {
+            return self.current_mini_direction(window, hwnd);
+        }
+
+        let scale = window.scale_factor();
+        let pw = (MINI_W * scale).round() as i32;
+        let collapsed_h = (MINI_H_COLLAPSED * scale).round() as i32;
+        let expanded_h = (MINI_H_EXPANDED * scale).round() as i32;
+        let ph = if next_expanded {
+            expanded_h
+        } else {
+            collapsed_h
+        };
+
+        let (target_pos, direction) =
+            if let Some((rect, work)) = win32::get_window_and_work_area(hwnd) {
+                compute_mini_drawer_bounds(
+                    rect,
+                    work,
+                    pw,
+                    collapsed_h,
+                    expanded_h,
+                    next_expanded,
+                    self.mini_opened_up,
+                    WORK_AREA_PAD_PX,
+                )
+            } else {
+                let fallback_pos = if next_expanded {
+                    win32::compute_top_left_safe_pos(hwnd, pw, ph)
+                } else {
+                    None
+                };
+                (fallback_pos, MiniDrawerDirection::Down)
+            };
+
+        self.mini_expanded = next_expanded;
+        self.mini_opened_up = next_expanded && direction == MiniDrawerDirection::Up;
+        self.last_mini_direction = direction;
+
+        win32::set_window_bounds_async(hwnd, target_pos, pw, ph);
+        direction
     }
 }
 

@@ -84,6 +84,8 @@ interface BlockEvent {
 
 export type ViewMode = 'full' | 'pill';
 
+export type MiniPlacement = 'down' | 'up';
+
 export type CornerAnchor = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 export interface AppSettings {
@@ -211,7 +213,9 @@ export interface FocusedAPI {
   // Window & Settings
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppState>;
   setViewMode: (mode: ViewMode) => Promise<AppState>;
-  setMiniExpanded: (expanded: boolean) => Promise<void>;
+  setMiniExpanded: (expanded: boolean) => Promise<MiniPlacement>;
+  getMiniPlacement: () => Promise<MiniPlacement>;
+  onMiniPlacement: (cb: (direction: MiniPlacement) => void) => () => void;
   minimizeToTray: () => Promise<void>;
   quitApp: (force?: boolean) => Promise<{ ok: boolean; error?: string }>;
   openDataFolder: () => Promise<void>;

@@ -81,7 +81,7 @@ export function TagPopover({
   return (
     <div
       ref={popRef}
-      className="floating-tag-dropdown"
+      className={`floating-tag-dropdown ${openUp ? 'open-up' : ''}`}
       style={{ top, left, width }}
       onClick={e => e.stopPropagation()}
     >

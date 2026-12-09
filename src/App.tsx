@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { AppState } from '../shared/types';
+import type { AppState, MiniPlacement } from '../shared/types';
 import { getFocusedApi } from './bridge/focusedApi';
 import { CompactChecklist } from './components/CompactChecklist';
 import { FullHudShell } from './components/shell/FullHudShell';
@@ -18,6 +18,7 @@ export function App() {
   const [settingsTab, setSettingsTab] = useState<'account' | 'general' | null>(null);
   const [focusMenuOpen, setFocusMenuOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [miniPlacement, setMiniPlacement] = useState<MiniPlacement>('down');
 
   const showInfoToast = useCallback((text: string) => setToast({ kind: 'info', text }), []);
 
@@ -26,10 +27,12 @@ export function App() {
     setSettingsTab(null);
   }, []);
 
-  const handleSetMiniExpanded = useCallback(
-    (expanded: boolean) => getFocusedApi().setMiniExpanded(expanded),
-    [],
-  );
+  const handleSetMiniExpanded = useCallback(async (expanded: boolean) => {
+    const dir = await getFocusedApi().setMiniExpanded(expanded);
+    setMiniPlacement(dir);
+
+    return dir;
+  }, []);
 
   const actions = useFocusedActions({ setState, setToast });
 
@@ -57,10 +60,15 @@ export function App() {
     const api = getFocusedApi();
 
     async function loadInitialState() {
-      const [initial, cfg] = await Promise.all([api.getState(), api.getSyncConfig()]);
+      const [initial, cfg, placement] = await Promise.all([
+        api.getState(),
+        api.getSyncConfig(),
+        api.getMiniPlacement(),
+      ]);
 
       if (!mounted) return;
       setState(initial);
+      setMiniPlacement(placement);
       initializeSync(initial, cfg);
     }
 
@@ -70,9 +78,14 @@ export function App() {
       if (mounted) setState(next);
     });
 
+    const unsubscribePlacement = api.onMiniPlacement(dir => {
+      if (mounted) setMiniPlacement(dir);
+    });
+
     return () => {
       mounted = false;
       unsubscribe();
+      unsubscribePlacement();
     };
   }, [initializeSync]);
 
@@ -111,6 +124,7 @@ export function App() {
         syncConfig,
         syncStatus,
         syncError,
+        miniPlacement,
         onAuth: handleAuth,
         onSyncNow: handleSyncNow,
         onSignOut: handleSignOut,

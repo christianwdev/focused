@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { AppState, SyncConfig, TaskItem, ViewMode } from '../../shared/types';
+import type { AppState, MiniPlacement, SyncConfig, TaskItem, ViewMode } from '../../shared/types';
 import type { FocusedActions, ToastMessage } from '../hooks/useFocusedActions';
 import type { SyncStatus } from '../utils/syncClient';
 
@@ -13,6 +13,7 @@ export interface FocusedContextValue {
   syncConfig: SyncConfig | null;
   syncStatus: SyncStatus;
   syncError: string | null;
+  miniPlacement: MiniPlacement;
   onAuth: (
     mode: 'login' | 'register',
     serverUrl: string,
@@ -23,7 +24,7 @@ export interface FocusedContextValue {
   onSignOut: () => Promise<void>;
   onToggleTimer: () => Promise<void>;
   onSetViewMode: (mode: ViewMode, compactStartH?: number) => Promise<void>;
-  onSetMiniExpanded: (expanded: boolean) => Promise<void>;
+  onSetMiniExpanded: (expanded: boolean) => Promise<MiniPlacement>;
 }
 
 const FocusedContext = createContext<FocusedContextValue | null>(null);

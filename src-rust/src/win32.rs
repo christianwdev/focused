@@ -1,3 +1,4 @@
+use focused::domain::geometry::{PixelRect, WorkArea};
 use focused::domain::guard::GuardExecutor;
 use focused::domain::models::RunningProcessInfo;
 use focused::domain::validation::{
@@ -366,6 +367,25 @@ pub fn get_work_area_px(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
             None
         }
     }
+}
+
+pub fn get_window_and_work_area(hwnd: HWND) -> Option<(PixelRect, WorkArea)> {
+    let (x, y, width, height) = get_window_rect_px(hwnd)?;
+    let (left, top, right, bottom) = get_work_area_px(hwnd)?;
+    Some((
+        PixelRect {
+            x,
+            y,
+            width,
+            height,
+        },
+        WorkArea {
+            left,
+            top,
+            right,
+            bottom,
+        },
+    ))
 }
 
 /// Computes a top-left-anchored, taskbar-safe position ONLY if moving is required to keep

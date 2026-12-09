@@ -47,6 +47,7 @@ interface MiniHeroControlsProps {
   remainingSeconds: number;
   upNextCount: number;
   drawerOpen: boolean;
+  openUp: boolean;
   onTogglePin: () => Promise<void>;
   onExpand: () => void;
   onHideToTray: () => Promise<void>;
@@ -60,6 +61,7 @@ function MiniHeroControls({
   remainingSeconds,
   upNextCount,
   drawerOpen,
+  openUp,
   onTogglePin,
   onExpand,
   onHideToTray,
@@ -113,7 +115,7 @@ function MiniHeroControls({
       {upNextCount > 0 && (
         <button
           type="button"
-          className={`mini-collapse-btn ${drawerOpen ? 'open' : ''}`}
+          className={`mini-collapse-btn ${openUp ? 'open-up' : ''} ${drawerOpen ? 'open' : ''}`}
           onClick={onToggleDrawer}
           title={drawerOpen ? 'Hide up-next list' : `Show ${String(upNextCount)} up-next tasks`}
         >
@@ -130,6 +132,7 @@ interface MiniHeroBarProps {
   activeCompleting: boolean;
   upNextCount: number;
   drawerOpen: boolean;
+  openUp: boolean;
   remainingSeconds: number;
   progressPct: number;
   onCompleteActive: (task: TaskItem) => void;
@@ -143,6 +146,7 @@ export function MiniHeroBar({
   activeCompleting,
   upNextCount,
   drawerOpen,
+  openUp,
   remainingSeconds,
   progressPct,
   onCompleteActive,
@@ -184,6 +188,7 @@ export function MiniHeroBar({
         remainingSeconds={remainingSeconds}
         upNextCount={upNextCount}
         drawerOpen={drawerOpen}
+        openUp={openUp}
         onTogglePin={() => actions.updateSettings({ alwaysOnTop: !state.settings.alwaysOnTop })}
         onExpand={onExpand}
         onHideToTray={actions.minimizeToTray}

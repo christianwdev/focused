@@ -732,6 +732,7 @@ fn init_script_wire_contract_deserializes_every_ipc_method() {
         json!({ "id": 24, "method": "settings:update", "args": { "alwaysOnTop": false, "opacity": 0.9 } }),
         json!({ "id": 25, "method": "window:set-view-mode", "args": { "mode": "pill" } }),
         json!({ "id": 26, "method": "window:set-mini-expanded", "args": { "expanded": true } }),
+        json!({ "id": 34, "method": "window:get-mini-placement", "args": {} }),
         json!({ "id": 27, "method": "window:hide-to-tray", "args": {} }),
         json!({ "id": 28, "method": "window:drag", "args": {} }),
         json!({ "id": 29, "method": "app:quit", "args": { "force": false } }),
@@ -761,4 +762,110 @@ fn init_script_wire_contract_deserializes_every_ipc_method() {
         today,
     );
     assert!(local.guarded_apps.iter().all(|a| !a.is_running_now));
+}
+
+#[test]
+fn mini_drawer_opens_upward_when_near_bottom_and_pins_bottom_edge() {
+    use focused::domain::geometry::{
+        compute_mini_drawer_bounds, preferred_mini_drawer_direction, MiniDrawerDirection,
+        PixelRect, WorkArea,
+    };
+
+    let work = WorkArea {
+        left: 0,
+        top: 0,
+        right: 1920,
+        bottom: 1040,
+    };
+    let target_w = 344;
+    let collapsed_h = 64;
+    let expanded_h = 220;
+    let pad = 8;
+
+    // 1. Pill near top of screen opens downward with SWP_NOMOVE (`None`) on both expand and collapse.
+    let top_pill = PixelRect {
+        x: 1500,
+        y: 40,
+        width: target_w,
+        height: collapsed_h,
+    };
+    assert_eq!(
+        preferred_mini_drawer_direction(top_pill, work, collapsed_h, expanded_h, pad),
+        MiniDrawerDirection::Down
+    );
+    let (expand_pos, expand_dir) = compute_mini_drawer_bounds(
+        top_pill,
+        work,
+        target_w,
+        collapsed_h,
+        expanded_h,
+        true,
+        false,
+        pad,
+    );
+    assert_eq!(expand_pos, None);
+    assert_eq!(expand_dir, MiniDrawerDirection::Down);
+
+    let (collapse_pos, collapse_dir) = compute_mini_drawer_bounds(
+        PixelRect {
+            height: expanded_h,
+            ..top_pill
+        },
+        work,
+        target_w,
+        collapsed_h,
+        expanded_h,
+        false,
+        false,
+        pad,
+    );
+    assert_eq!(collapse_pos, None);
+    assert_eq!(collapse_dir, MiniDrawerDirection::Down);
+
+    // 2. Pill near bottom of screen opens UPWARD and keeps the bottom edge pixel-locked at y=1032.
+    let bottom_pill = PixelRect {
+        x: 1500,
+        y: 968,
+        width: target_w,
+        height: collapsed_h,
+    };
+    assert_eq!(
+        preferred_mini_drawer_direction(bottom_pill, work, collapsed_h, expanded_h, pad),
+        MiniDrawerDirection::Up
+    );
+
+    let (up_pos, up_dir) = compute_mini_drawer_bounds(
+        bottom_pill,
+        work,
+        target_w,
+        collapsed_h,
+        expanded_h,
+        true,
+        false,
+        pad,
+    );
+    assert_eq!(up_dir, MiniDrawerDirection::Up);
+    let (up_x, up_y) = up_pos.expect("upward expansion moves top edge up");
+    assert_eq!(up_x, 1500);
+    assert_eq!(up_y + expanded_h, bottom_pill.y + collapsed_h);
+
+    // Collapsing an upward-opened drawer returns to the exact original bottom-pinned position.
+    let expanded_rect = PixelRect {
+        x: up_x,
+        y: up_y,
+        width: target_w,
+        height: expanded_h,
+    };
+    let (back_pos, back_dir) = compute_mini_drawer_bounds(
+        expanded_rect,
+        work,
+        target_w,
+        collapsed_h,
+        expanded_h,
+        false,
+        true,
+        pad,
+    );
+    assert_eq!(back_pos, Some((1500, 968)));
+    assert_eq!(back_dir, MiniDrawerDirection::Up);
 }

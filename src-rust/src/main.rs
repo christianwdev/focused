@@ -18,7 +18,8 @@ mod window;
 
 #[cfg(windows)]
 use bridge::{
-    build_webview, handle_ipc_message, push_state_json_to_webview, resolve_ipc, ShellContext,
+    build_webview, handle_ipc_message, push_mini_placement, push_state_json_to_webview,
+    resolve_ipc, ShellContext,
 };
 #[cfg(windows)]
 use chrono::Utc;
@@ -131,19 +132,37 @@ fn main() {
                 window.set_visible(false);
             }
 
+            Event::WindowEvent {
+                event: WindowEvent::Moved(_),
+                ..
+            } => {
+                let view_mode = lock_state(&state).settings.view_mode;
+                if let Some(dir) = geometry.sync_moved_mini_direction(&window, hwnd, view_mode) {
+                    push_mini_placement(&webview, dir);
+                }
+            }
+
             Event::UserEvent(UserEvent::ToggleVisibility | UserEvent::TrayToggleVisible) => {
                 toggle_visibility(&window);
             }
 
             Event::UserEvent(UserEvent::TrayToggleCompact) => {
-                let state_json = {
+                let (state_json, compact_dir) = {
                     let mut s = lock_state(&state);
                     let next_mode = s.settings.view_mode.toggled();
                     s.settings.view_mode = next_mode;
                     geometry.apply_mode(&window, hwnd, next_mode);
+                    let dir = if next_mode.is_compact() {
+                        Some(geometry.current_mini_direction(&window, hwnd))
+                    } else {
+                        None
+                    };
                     store::save_state(&s);
-                    serde_json::to_string(&*s).ok()
+                    (serde_json::to_string(&*s).ok(), dir)
                 };
+                if let Some(dir) = compact_dir {
+                    push_mini_placement(&webview, dir);
+                }
                 if let Some(json_str) = state_json {
                     push_state_json_to_webview(&webview, &json_str);
                 }

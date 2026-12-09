@@ -78,6 +78,7 @@ fn parse_ipc_command(method: &str, args: Value) -> Result<IpcCommand, String> {
         "window:set-mini-expanded" => Ok(IpcCommand::WindowSetMiniExpanded(decode_args(
             method, args,
         )?)),
+        "window:get-mini-placement" => Ok(IpcCommand::WindowGetMiniPlacement),
         "window:hide-to-tray" => Ok(IpcCommand::WindowHideToTray),
         "window:drag" => Ok(IpcCommand::WindowDrag),
         "app:quit" => Ok(IpcCommand::AppQuit(decode_args(method, args)?)),
@@ -333,6 +334,7 @@ pub enum IpcCommand {
     SettingsUpdate(SettingsPatch),
     WindowSetViewMode(SetViewModeArgs),
     WindowSetMiniExpanded(SetMiniExpandedArgs),
+    WindowGetMiniPlacement,
     WindowHideToTray,
     WindowDrag,
 

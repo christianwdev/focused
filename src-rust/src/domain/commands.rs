@@ -87,6 +87,7 @@ pub fn dispatch_domain_command(
 
         // Shell-only commands (should be intercepted before domain dispatch).
         IpcCommand::WindowDrag
+        | IpcCommand::WindowGetMiniPlacement
         | IpcCommand::GuardRunningApps
         | IpcCommand::SitesSyncHosts(_)
         | IpcCommand::SyncGetConfig
