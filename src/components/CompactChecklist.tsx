@@ -100,9 +100,15 @@ export function CompactChecklist() {
   const activeCompleting = activeTask ? (completingIds[activeTask.id] ?? false) : false;
   const openUp = miniPlacement === 'up';
 
+  let drawerAttachClass = '';
+
+  if (effectiveOpen) {
+    drawerAttachClass = openUp ? 'drawer-open-up' : 'drawer-open-down';
+  }
+
   return (
     <div className="hud-mini-frame">
-      <div ref={cardRef} className={`hud-mini-card ${modeClass}`}>
+      <div ref={cardRef} className={`hud-mini-card ${modeClass} ${drawerAttachClass}`}>
         <MiniHeroBar
           activeTask={activeTask}
           activeCompleting={activeCompleting}
