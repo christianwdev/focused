@@ -31,16 +31,38 @@ function normalizeServerUrl(raw: string): string {
 export function stateSyncFingerprint(state: AppState): string {
   return JSON.stringify({
     lastActiveDate: state.lastActiveDate,
-    tasks: state.tasks,
+    tasks: state.tasks.map(({ totalSeconds: _ts, ...rest }) => rest),
     sessions: state.sessions,
-    dailyStats: state.dailyStats,
-    guardedApps: state.guardedApps.map(({ isRunningNow: _r, ...rest }) => rest),
+    dailyStats: Object.fromEntries(
+      Object.entries(state.dailyStats).map(([k, v]) => [
+        k,
+        {
+          date: v.date,
+          sessionsCount: v.sessionsCount,
+          blockedAttempts: v.blockedAttempts,
+          tasksCompleted: v.tasksCompleted,
+        },
+      ]),
+    ),
+    guardedApps: state.guardedApps.map(
+      ({ isRunningNow: _r, usedSecondsToday: _u, ...rest }) => rest,
+    ),
     guardedSites: state.guardedSites,
     dailyGoalMinutes: state.settings.dailyGoalMinutes,
     timerMode: state.timer.mode,
     activeTaskId: state.timer.activeTaskId,
     targetSeconds: state.timer.targetSeconds,
     autoLockGuard: state.timer.autoLockGuard,
+  });
+}
+
+export function stateCountersFingerprint(state: AppState): string {
+  return JSON.stringify({
+    taskSeconds: state.tasks.map(t => [t.id, Math.floor(t.totalSeconds / 60)]),
+    dailyWorked: Object.fromEntries(
+      Object.entries(state.dailyStats).map(([k, v]) => [k, Math.floor(v.workedSeconds / 60)]),
+    ),
+    appUsed: state.guardedApps.map(a => [a.id, Math.floor(a.usedSecondsToday / 60)]),
   });
 }
 

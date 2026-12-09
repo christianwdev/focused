@@ -28,6 +28,7 @@ import {
   logoutDesktop,
   pullRemoteState,
   pushRemoteState,
+  stateCountersFingerprint,
   stateSyncFingerprint,
   type SyncStatus,
 } from './utils/syncClient';
@@ -62,6 +63,8 @@ export const App: React.FC = () => {
   const syncConfigRef = useRef<SyncConfig | null>(null);
   const stateRef = useRef<AppState | null>(null);
   const lastSyncedFingerprintRef = useRef<string>('');
+  const lastCountersFingerprintRef = useRef<string>('');
+  const lastSyncAttemptAtRef = useRef<number>(0);
   const syncInFlightRef = useRef(false);
   const pushDebounceRef = useRef<number | null>(null);
 
@@ -76,13 +79,16 @@ export const App: React.FC = () => {
   }, []);
 
   const runSyncCycle = useCallback(
-    async (forcePush: boolean, overrideConfig?: SyncConfig) => {
-      const cfg = overrideConfig ?? syncConfigRef.current;
+    async (forcePush: boolean, options?: { overrideConfig?: SyncConfig; silent?: boolean }) => {
+      const cfg = options?.overrideConfig ?? syncConfigRef.current;
       const curState = stateRef.current;
       if (!cfg?.sessionToken || !curState || syncInFlightRef.current) return;
 
       syncInFlightRef.current = true;
-      setSyncStatus('syncing');
+      lastSyncAttemptAtRef.current = Date.now();
+      if (!options?.silent) {
+        setSyncStatus('syncing');
+      }
       setSyncError(null);
 
       try {
@@ -105,9 +111,11 @@ export const App: React.FC = () => {
           if (pushed.data.merged) {
             const applied = await window.lockin.applySyncedState(pushed.data.state);
             lastSyncedFingerprintRef.current = stateSyncFingerprint(applied);
+            lastCountersFingerprintRef.current = stateCountersFingerprint(applied);
             setState(applied);
           } else {
             lastSyncedFingerprintRef.current = stateSyncFingerprint(curState);
+            lastCountersFingerprintRef.current = stateCountersFingerprint(curState);
           }
           setSyncStatus('synced');
           return;
@@ -133,6 +141,7 @@ export const App: React.FC = () => {
           if (pushed.ok) {
             activeCfg = await persistSyncConfig(pushed.config);
             lastSyncedFingerprintRef.current = stateSyncFingerprint(curState);
+            lastCountersFingerprintRef.current = stateCountersFingerprint(curState);
             setSyncStatus('synced');
           } else {
             setSyncStatus('offline');
@@ -144,6 +153,7 @@ export const App: React.FC = () => {
         if (pulled.data.revision > activeCfg.revision) {
           const applied = await window.lockin.applySyncedState(pulled.data.state);
           lastSyncedFingerprintRef.current = stateSyncFingerprint(applied);
+          lastCountersFingerprintRef.current = stateCountersFingerprint(applied);
           setState(applied);
           await persistSyncConfig({
             ...activeCfg,
@@ -152,6 +162,7 @@ export const App: React.FC = () => {
           });
         } else {
           lastSyncedFingerprintRef.current = stateSyncFingerprint(curState);
+          lastCountersFingerprintRef.current = stateCountersFingerprint(curState);
           await persistSyncConfig(activeCfg);
         }
         setSyncStatus('synced');
@@ -197,8 +208,9 @@ export const App: React.FC = () => {
       syncConfigRef.current = cfg;
       stateRef.current = initial;
       lastSyncedFingerprintRef.current = stateSyncFingerprint(initial);
+      lastCountersFingerprintRef.current = stateCountersFingerprint(initial);
       if (cfg.sessionToken) {
-        void runSyncCycle(false, cfg);
+        void runSyncCycle(false, { overrideConfig: cfg });
       }
     })();
     const unsubscribe = window.lockin.onStateUpdate(next => {
@@ -217,7 +229,7 @@ export const App: React.FC = () => {
     if (pushDebounceRef.current) window.clearTimeout(pushDebounceRef.current);
     pushDebounceRef.current = window.setTimeout(() => {
       pushDebounceRef.current = null;
-      void runSyncCycle(true);
+      void runSyncCycle(true, { silent: true });
     }, 1800);
     return () => {
       if (pushDebounceRef.current) {
@@ -230,10 +242,15 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!syncConfig?.sessionToken) return undefined;
     const poll = window.setInterval(() => {
-      void runSyncCycle(false);
-    }, 20_000);
+      const curState = stateRef.current;
+      const countersChanged =
+        curState !== null &&
+        stateCountersFingerprint(curState) !== lastCountersFingerprintRef.current;
+      void runSyncCycle(countersChanged, { silent: true });
+    }, 60_000);
     const onFocus = () => {
-      void runSyncCycle(false);
+      if (Date.now() - lastSyncAttemptAtRef.current < 15_000) return;
+      void runSyncCycle(false, { silent: true });
     };
     window.addEventListener('focus', onFocus);
     return () => {
@@ -802,7 +819,7 @@ export const App: React.FC = () => {
             const res = await authenticateDesktop(mode, base, serverUrl, email, password);
             if (!res.ok) return res.error;
             const saved = await persistSyncConfig(res.config);
-            await runSyncCycle(false, saved);
+            await runSyncCycle(false, { overrideConfig: saved });
             setToast({ kind: 'info', text: `Signed in as ${saved.email ?? email}` });
             return null;
           }}
