@@ -16,7 +16,8 @@ use windows_sys::Win32::Foundation::{
     RECT, SYSTEMTIME,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    CreateRectRgn, DeleteObject, GetMonitorInfoW, MonitorFromWindow, SetWindowRgn, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
@@ -32,7 +33,9 @@ use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 use windows_sys::Win32::System::Threading::{
     CreateMutexW, GetCurrentProcessId, OpenProcess, TerminateProcess, PROCESS_TERMINATE,
 };
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, ReleaseCapture, VK_LBUTTON,
+};
 use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
@@ -424,20 +427,58 @@ pub fn compute_top_left_safe_pos(hwnd: HWND, target_w: i32, target_h: i32) -> Op
     }
 }
 
-/// Performs a single non-blocking Win32 bounds update on a helper thread via `SWP_ASYNCWINDOWPOS`.
-/// All visual motion is performed on the GPU at native refresh rate (120/144Hz) inside our
-/// transparent WebView2 canvas so there is zero OS-window resize stutter or `tao` re-entrancy.
-pub fn set_window_bounds_async(
+/// Returns true while the primary mouse button is physically pressed (e.g. during a window drag).
+pub fn is_left_mouse_button_down() -> bool {
+    // SAFETY: `GetAsyncKeyState` is a stateless Win32 input query.
+    unsafe { (GetAsyncKeyState(i32::from(VK_LBUTTON)) as u16 & 0x8000) != 0 }
+}
+
+/// Restricts the window's visible and mouse hit-test area to the given physical client rectangle.
+/// Pixels outside the rect pass mouse events straight through to underlying windows.
+pub fn set_window_clip_rect(hwnd: HWND, left: i32, top: i32, right: i32, bottom: i32) {
+    if hwnd.is_null() || right <= left || bottom <= top {
+        return;
+    }
+    // SAFETY: `CreateRectRgn` returns a valid `HRGN` (or null). Per Win32 contract, if
+    // `SetWindowRgn` returns non-zero the OS takes ownership of the region; otherwise we delete it.
+    unsafe {
+        let rgn = CreateRectRgn(left, top, right, bottom);
+        if !rgn.is_null() && SetWindowRgn(hwnd, rgn, 1) == 0 {
+            DeleteObject(rgn);
+        }
+    }
+}
+
+/// Clears any window clip region so the entire window rectangle renders and receives input.
+pub fn clear_window_clip_rect(hwnd: HWND) {
+    if hwnd.is_null() {
+        return;
+    }
+    // SAFETY: Passing a null `HRGN` to `SetWindowRgn` resets the window to its full rectangle.
+    unsafe {
+        SetWindowRgn(hwnd, std::ptr::null_mut(), 1);
+    }
+}
+
+/// Performs a non-blocking Win32 bounds update on a helper thread via `SWP_ASYNCWINDOWPOS`,
+/// optionally applying a `SetWindowRgn` clip immediately beforehand so off-anchor surfaces
+/// cannot flash at the new top-left during vertical repositions.
+pub fn set_window_bounds_with_clip_async(
     hwnd: HWND,
     pos: Option<(i32, i32)>,
     physical_w: i32,
     physical_h: i32,
+    clip_before: Option<(i32, i32, i32, i32)>,
 ) {
     if hwnd.is_null() || physical_w <= 0 || physical_h <= 0 {
         return;
     }
     let hwnd_raw = hwnd as usize;
     std::thread::spawn(move || {
+        let target_hwnd = hwnd_raw as HWND;
+        if let Some((l, t, r, b)) = clip_before {
+            set_window_clip_rect(target_hwnd, l, t, r, b);
+        }
         let mut flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
         let (x, y) = match pos {
             Some((px, py)) => {
@@ -453,7 +494,7 @@ pub fn set_window_bounds_async(
         // Windows and validates the HWND internally.
         unsafe {
             SetWindowPos(
-                hwnd_raw as HWND,
+                target_hwnd,
                 std::ptr::null_mut(),
                 x,
                 y,
@@ -463,6 +504,18 @@ pub fn set_window_bounds_async(
             );
         }
     });
+}
+
+/// Performs a single non-blocking Win32 bounds update on a helper thread via `SWP_ASYNCWINDOWPOS`.
+/// All visual motion is performed on the GPU at native refresh rate (120/144Hz) inside our
+/// transparent WebView2 canvas so there is zero OS-window resize stutter or `tao` re-entrancy.
+pub fn set_window_bounds_async(
+    hwnd: HWND,
+    pos: Option<(i32, i32)>,
+    physical_w: i32,
+    physical_h: i32,
+) {
+    set_window_bounds_with_clip_async(hwnd, pos, physical_w, physical_h, None);
 }
 
 pub fn set_run_on_startup(enabled: bool) {

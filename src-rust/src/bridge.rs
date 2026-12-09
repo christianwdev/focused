@@ -326,7 +326,8 @@ fn execute_side_effects(state: &AppState, effects: Vec<SideEffect>, ctx: &mut Sh
                 win32::set_run_on_startup(enabled);
             }
             SideEffect::ApplyViewMode(next_mode) => {
-                ctx.geometry.apply_mode(ctx.window, ctx.hwnd, next_mode);
+                ctx.geometry
+                    .apply_mode(ctx.window, ctx.hwnd, next_mode, ctx.proxy);
                 if next_mode.is_compact() {
                     let dir = ctx.geometry.current_mini_direction(ctx.window, ctx.hwnd);
                     push_mini_placement(ctx.webview, dir);
