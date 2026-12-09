@@ -171,12 +171,9 @@ export function ChecklistView() {
       onCloseEdit={() => setEditingTaskId(null)}
       onOpenTagPicker={e => {
         e.stopPropagation();
+        const rect = e.currentTarget.getBoundingClientRect();
 
-        setTagDropdown(cur =>
-          cur?.taskId === task.id
-            ? null
-            : { taskId: task.id, rect: e.currentTarget.getBoundingClientRect() },
-        );
+        setTagDropdown(cur => (cur?.taskId === task.id ? null : { taskId: task.id, rect }));
       }}
       onToggleSubsteps={() =>
         setCollapsedSubsteps(prev => ({ ...prev, [task.id]: !prev[task.id] }))
