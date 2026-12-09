@@ -20,9 +20,11 @@ export function MiniDrawerPopup() {
     const timers = timersRef.current;
 
     async function loadInitial() {
-      const initial = await api.getState();
+      const [initial, placement] = await Promise.all([api.getState(), api.getMiniPlacement()]);
 
-      if (mounted) setState(initial);
+      if (!mounted) return;
+      setState(initial);
+      setDirection(placement);
     }
 
     loadInitial().catch(console.error);
@@ -117,6 +119,7 @@ export function MiniDrawerPopup() {
   return (
     <div className={`mini-popup-stage ${openUp ? 'open-up' : 'open-down'}`}>
       <div
+        key={direction}
         className={`mini-popup-card ${modeClass} ${openUp ? 'open-up' : 'open-down'} ${
           visible && upNextTasks.length > 0 ? 'is-open' : ''
         }`}

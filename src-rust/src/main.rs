@@ -169,6 +169,7 @@ fn main() {
                     geometry.sync_moved_mini_direction(&window, hwnd, view_mode)
                 {
                     push_mini_placement(&webview, dir);
+                    push_mini_drawer_state(&drawer_webview, false, dir);
                 }
             }
 
