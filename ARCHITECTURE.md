@@ -17,14 +17,14 @@ flowchart LR
   end
 
   subgraph Shell["Windows Imperative Shell (src-rust/src/)"]
-    Main["main.rs (EventLoop + WebView2 + SideEffect executor)"]
+    Main["main.rs + bridge.rs + window.rs (EventLoop + WebView2 + SideEffect executor)"]
     Win32["win32.rs (ToolHelp / EnumWindows / MoveFileExW / UAC hosts)"]
     Store["store.rs (Atomic JSON persistence + error log)"]
     Tray["tray.rs (RGBA icon + system tray menu)"]
   end
 
   subgraph Core["Pure Domain Library (#![forbid(unsafe_code)])"]
-    IPC["domain/ipc.rs (Tagged IpcCommand + dispatch)"]
+    IPC["domain/ipc.rs + domain/commands.rs (IpcCommand + dispatch)"]
     Guard["domain/guard.rs (Timer + GuardExecutor trait)"]
     Models["domain/models.rs (Wire-compatible invariant types)"]
     Val["domain/validation.rs (Protected processes + hosts safety)"]
@@ -51,16 +51,16 @@ flowchart LR
 ### 1. Safe Functional Core (`#![forbid(unsafe_code)]`)
 
 - `src-rust/src/lib.rs` exposes `focused::domain` with zero `unsafe`, zero Win32 FFI, and zero filesystem or wall-clock calls.
-- All domain transitions run through pure functions (`dispatch_domain_command`, `tick_timer`, `tick_guard`) that return explicit `SideEffect` values for the Windows shell (`main.rs`) to execute.
+- All domain transitions run through pure functions (`dispatch_domain_command`, `tick_timer`, `tick_guard`) that return explicit `SideEffect` values for the Windows shell (`main.rs` / `bridge.rs`) to execute.
 - Because `focused::domain` has no OS dependencies, the full Rust integration, property-based, and deterministic simulation test suites compile and run cross-platform (Linux CI & Windows).
-- All `unsafe` FFI is quarantined to `src-rust/src/win32.rs` (and the dedicated hotkey thread in `main.rs`), enforced by `clippy::undocumented_unsafe_blocks`.
+- All `unsafe` FFI is quarantined to `src-rust/src/win32.rs` (and the dedicated hotkey thread in `src-rust/src/window.rs`), enforced by `clippy::undocumented_unsafe_blocks`.
 
 ### 2. Making Illegal States Unrepresentable
 
 - `LockdownState` uses `LockdownPhase::{Inactive, Active { ends_at }}` serialized via a wire adapter (`LockdownWire`) — making `{ active: true, endsAt: null }` unrepresentable in memory while maintaining 100% JSON compatibility with existing data files and Cloud Sync.
 - `AppBlockPolicy` replaces the overloaded `Option<u64>` (`None` / `Some(0)` / `Some(n)`) with an exhaustive enum (`FocusOnly`, `AlwaysBlock`, `DailyCapMinutes(u64)`) and explicit `is_weakened_by` checks for Strict Lockdown.
 - `AppSettings` stores `view_mode: ViewMode` as the single source of truth and derives the legacy `compactMode` wire boolean on serialization.
-- All 28 IPC methods deserialize into a single tagged enum `IpcCommand` (`#[serde(tag = "method", content = "args")]`), removing ad-hoc `serde_json::Value` string indexing.
+- All 31 IPC methods deserialize into a single typed enum `IpcCommand` via `IpcEnvelope`, removing ad-hoc `serde_json::Value` string indexing.
 
 ### 3. Windows Platform Engineering
 
