@@ -12,7 +12,8 @@ use std::path::Path;
 use std::process::Command;
 
 use windows_sys::Win32::Foundation::{
-    CloseHandle, GetLastError, BOOL, ERROR_ALREADY_EXISTS, HWND, INVALID_HANDLE_VALUE, LPARAM, RECT,
+    CloseHandle, GetLastError, BOOL, ERROR_ALREADY_EXISTS, HWND, INVALID_HANDLE_VALUE, LPARAM,
+    RECT, SYSTEMTIME,
 };
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
@@ -27,6 +28,7 @@ use windows_sys::Win32::System::Registry::{
     RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY_CURRENT_USER, KEY_SET_VALUE,
     REG_SZ,
 };
+use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 use windows_sys::Win32::System::Threading::{
     CreateMutexW, GetCurrentProcessId, OpenProcess, TerminateProcess, PROCESS_TERMINATE,
 };
@@ -61,6 +63,19 @@ pub fn set_app_user_model_id(app_id: &str) {
     unsafe {
         let _ = SetCurrentProcessExplicitAppUserModelID(wide.as_ptr());
     }
+}
+
+/// Returns today's local calendar date as `YYYY-MM-DD` using Win32 `GetLocalTime`.
+/// Avoids `chrono::Local` (`windows-link` `raw-dylib` `kernel32.dll`), whose generated import
+/// archive collides with `parking_lot_core`'s `kernel32.dll` `raw-dylib` on `windows-gnu`.
+pub fn local_today_key() -> String {
+    // SAFETY: `GetLocalTime` populates all fields of a valid stack-allocated `SYSTEMTIME`.
+    let st = unsafe {
+        let mut st: SYSTEMTIME = std::mem::zeroed();
+        GetLocalTime(&mut st);
+        st
+    };
+    format!("{:04}-{:02}-{:02}", st.wYear, st.wMonth, st.wDay)
 }
 
 /// Atomically replaces `dst` with `src` on Windows (`MOVEFILE_REPLACE_EXISTING`).
