@@ -354,6 +354,10 @@
   flex-direction: column;
 }
 
+.hud-mini-card.open-up .mini-drawer-inner {
+  justify-content: flex-end;
+}
+
 .mini-drawer {
   max-height: 156px;
   overflow-y: auto;

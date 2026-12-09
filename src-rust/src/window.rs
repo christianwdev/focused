@@ -3,11 +3,10 @@ use crate::tray;
 use crate::win32;
 use crate::UserEvent;
 use focused::domain::geometry::{
-    compute_mini_drawer_bounds, preferred_mini_drawer_direction, MiniDrawerDirection, PixelRect,
-    WorkArea,
+    compute_mini_drawer_bounds, preferred_mini_drawer_direction, MiniDrawerDirection,
 };
 use focused::domain::models::ViewMode;
-use std::time::{Duration as StdDuration, Instant};
+use std::time::Duration as StdDuration;
 use tao::dpi::{LogicalPosition, LogicalSize, PhysicalSize};
 use tao::event_loop::{EventLoop, EventLoopProxy};
 use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
@@ -22,18 +21,12 @@ const MINI_W: f64 = 344.0;
 const MINI_H_COLLAPSED: f64 = 64.0;
 const MINI_H_EXPANDED: f64 = 220.0;
 const WORK_AREA_PAD_PX: i32 = 8;
-const MINI_SETTLE_DELAY_MS: u64 = 160;
-const PROGRAMMATIC_MOVE_GUARD_MS: u64 = 240;
 
 pub struct WindowGeometry {
     full_saved_size: PhysicalSize<u32>,
     mini_expanded: bool,
     mini_opened_up: bool,
-    up_canvas_active: bool,
     last_mini_direction: MiniDrawerDirection,
-    last_move_at: Option<Instant>,
-    settle_pending: bool,
-    programmatic_move_until: Option<Instant>,
 }
 
 impl WindowGeometry {
@@ -42,100 +35,34 @@ impl WindowGeometry {
             full_saved_size: PhysicalSize::new(0, 0),
             mini_expanded: false,
             mini_opened_up: false,
-            up_canvas_active: false,
             last_mini_direction: MiniDrawerDirection::Down,
-            last_move_at: None,
-            settle_pending: false,
-            programmatic_move_until: None,
         }
     }
 
-    fn mini_metrics(window: &Window) -> (i32, i32, i32) {
-        let scale = window.scale_factor();
-        (
-            (MINI_W * scale).round() as i32,
-            (MINI_H_COLLAPSED * scale).round() as i32,
-            (MINI_H_EXPANDED * scale).round() as i32,
-        )
-    }
-
-    fn visible_pill_and_work(
-        &self,
-        hwnd: HWND,
-        collapsed_h: i32,
-        expanded_h: i32,
-    ) -> Option<(PixelRect, WorkArea)> {
-        let (rect, work) = win32::get_window_and_work_area(hwnd)?;
-        if self.up_canvas_active {
-            let offset = (expanded_h - collapsed_h).max(0);
-            Some((
-                PixelRect {
-                    x: rect.x,
-                    y: rect.y + offset,
-                    width: rect.width,
-                    height: collapsed_h,
-                },
-                work,
-            ))
-        } else {
-            Some((
-                PixelRect {
-                    height: collapsed_h,
-                    ..rect
-                },
-                work,
-            ))
-        }
-    }
-
-    fn arm_programmatic_guard(&mut self) {
-        self.programmatic_move_until =
-            Some(Instant::now() + StdDuration::from_millis(PROGRAMMATIC_MOVE_GUARD_MS));
-    }
-
-    fn schedule_settle(&mut self, proxy: &EventLoopProxy<UserEvent>) {
-        self.last_move_at = Some(Instant::now());
-        if self.settle_pending {
-            return;
-        }
-        self.settle_pending = true;
-        let p = proxy.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(StdDuration::from_millis(MINI_SETTLE_DELAY_MS));
-            let _ = p.send_event(UserEvent::SettleMiniCanvas);
-        });
-    }
-
-    pub fn apply_mode(
-        &mut self,
-        window: &Window,
-        hwnd: HWND,
-        next_mode: ViewMode,
-        proxy: &EventLoopProxy<UserEvent>,
-    ) {
+    pub fn apply_mode(&mut self, window: &Window, hwnd: HWND, next_mode: ViewMode) {
         let next_is_full = next_mode == ViewMode::Full;
         if !next_is_full {
             self.full_saved_size = window.inner_size();
         }
 
-        win32::clear_window_clip_rect(hwnd);
-        self.up_canvas_active = false;
-        self.mini_expanded = false;
-        self.mini_opened_up = false;
-        self.arm_programmatic_guard();
-
         let scale = window.scale_factor();
         let (target_w, target_h) = if !next_is_full {
+            self.mini_expanded = false;
+            self.mini_opened_up = false;
             (
                 (MINI_W * scale).round() as i32,
                 (MINI_H_COLLAPSED * scale).round() as i32,
             )
         } else if self.full_saved_size.width >= 340 && self.full_saved_size.height >= 420 {
+            self.mini_expanded = false;
+            self.mini_opened_up = false;
             (
                 self.full_saved_size.width as i32,
                 self.full_saved_size.height as i32,
             )
         } else {
+            self.mini_expanded = false;
+            self.mini_opened_up = false;
             (
                 (FULL_DEFAULT_W * scale).round() as i32,
                 (FULL_DEFAULT_H * scale).round() as i32,
@@ -149,10 +76,6 @@ impl WindowGeometry {
             win32::compute_top_left_safe_pos(hwnd, target_w, target_h)
         };
         win32::set_window_bounds_async(hwnd, target_pos, target_w, target_h);
-
-        if !next_is_full {
-            self.schedule_settle(proxy);
-        }
     }
 
     /// Computes the current preferred mini-drawer direction (`Down` or `Up`) based on monitor space.
@@ -165,12 +88,13 @@ impl WindowGeometry {
             };
         }
 
-        let (_, collapsed_h, expanded_h) = Self::mini_metrics(window);
-        let dir = self
-            .visible_pill_and_work(hwnd, collapsed_h, expanded_h)
-            .map(|(pill_rect, work)| {
+        let scale = window.scale_factor();
+        let collapsed_h = (MINI_H_COLLAPSED * scale).round() as i32;
+        let expanded_h = (MINI_H_EXPANDED * scale).round() as i32;
+        let dir = win32::get_window_and_work_area(hwnd)
+            .map(|(rect, work)| {
                 preferred_mini_drawer_direction(
-                    pill_rect,
+                    rect,
                     work,
                     collapsed_h,
                     expanded_h,
@@ -183,119 +107,29 @@ impl WindowGeometry {
         dir
     }
 
-    /// Returns `Some(new_dir)` only when moving the collapsed pill crosses the flip threshold,
-    /// and schedules a debounced settle to pre-stage/exit the bottom-anchored upward canvas.
+    /// Returns `Some(new_dir)` only when moving the collapsed pill crosses the flip threshold.
     pub fn sync_moved_mini_direction(
         &mut self,
         window: &Window,
         hwnd: HWND,
         view_mode: ViewMode,
-        proxy: &EventLoopProxy<UserEvent>,
     ) -> Option<MiniDrawerDirection> {
         if !view_mode.is_compact() || self.mini_expanded {
             return None;
         }
-        if self
-            .programmatic_move_until
-            .is_some_and(|until| Instant::now() < until)
-        {
-            return None;
-        }
-
-        let (_, collapsed_h, _) = Self::mini_metrics(window);
-        if !self.up_canvas_active {
-            if let Some((_, _, _, cur_h)) = win32::get_window_rect_px(hwnd) {
-                if cur_h > collapsed_h + 4 {
-                    return None;
-                }
+        // Ignore queued `Moved` events while an async collapse from expanded (220px -> 64px)
+        // is still in flight; otherwise the old expanded top edge can briefly flip direction to Down.
+        let scale = window.scale_factor();
+        let collapsed_h = (MINI_H_COLLAPSED * scale).round() as i32;
+        if let Some((_, _, _, cur_h)) = win32::get_window_rect_px(hwnd) {
+            if cur_h > collapsed_h + 4 {
+                return None;
             }
         }
-
-        self.schedule_settle(proxy);
-
         let prev = self.last_mini_direction;
         let next = self.current_mini_direction(window, hwnd);
         if next != prev {
             Some(next)
-        } else {
-            None
-        }
-    }
-
-    /// Runs once dragging settles in compact mode:
-    /// - In the bottom `Up` zone, pre-stages a `344x220` bottom-anchored canvas clipped to the
-    ///   bottom `64px` via `SetWindowRgn`, so opening & closing upward never moves the HWND or
-    ///   causes a 1-frame DWM jump/blink.
-    /// - Back in the `Down` zone, exits the clipped canvas cleanly back to `344x64`.
-    pub fn settle_mini_canvas(
-        &mut self,
-        window: &Window,
-        hwnd: HWND,
-        view_mode: ViewMode,
-        proxy: &EventLoopProxy<UserEvent>,
-    ) -> Option<MiniDrawerDirection> {
-        self.settle_pending = false;
-        if !view_mode.is_compact() || self.mini_expanded {
-            return None;
-        }
-
-        if win32::is_left_mouse_button_down() {
-            self.schedule_settle(proxy);
-            return None;
-        }
-
-        if let Some(last) = self.last_move_at {
-            if Instant::now().duration_since(last)
-                < StdDuration::from_millis(MINI_SETTLE_DELAY_MS.saturating_sub(20))
-            {
-                self.schedule_settle(proxy);
-                return None;
-            }
-        }
-
-        let (pw, collapsed_h, expanded_h) = Self::mini_metrics(window);
-        let (pill_rect, work) = self.visible_pill_and_work(hwnd, collapsed_h, expanded_h)?;
-        let dir = preferred_mini_drawer_direction(
-            pill_rect,
-            work,
-            collapsed_h,
-            expanded_h,
-            WORK_AREA_PAD_PX,
-        );
-        let changed_dir = dir != self.last_mini_direction;
-        self.last_mini_direction = dir;
-
-        if dir == MiniDrawerDirection::Up && !self.up_canvas_active {
-            let bottom_y = (pill_rect.y + collapsed_h).min(work.bottom);
-            let max_x = (work.right - pw - WORK_AREA_PAD_PX).max(work.left + WORK_AREA_PAD_PX);
-            let clamped_x = pill_rect.x.clamp(work.left + WORK_AREA_PAD_PX, max_x);
-            let max_y = (work.bottom - expanded_h).max(work.top + WORK_AREA_PAD_PX);
-            let new_y = (bottom_y - expanded_h).clamp(work.top + WORK_AREA_PAD_PX, max_y);
-            let clip_top = (expanded_h - collapsed_h).max(0);
-
-            self.up_canvas_active = true;
-            self.arm_programmatic_guard();
-            win32::set_window_bounds_with_clip_async(
-                hwnd,
-                Some((clamped_x, new_y)),
-                pw,
-                expanded_h,
-                Some((0, clip_top, pw, expanded_h)),
-            );
-        } else if dir == MiniDrawerDirection::Down && self.up_canvas_active {
-            let max_x = (work.right - pw - WORK_AREA_PAD_PX).max(work.left + WORK_AREA_PAD_PX);
-            let clamped_x = pill_rect.x.clamp(work.left + WORK_AREA_PAD_PX, max_x);
-            let max_y = (work.bottom - collapsed_h).max(work.top + WORK_AREA_PAD_PX);
-            let clamped_y = pill_rect.y.clamp(work.top + WORK_AREA_PAD_PX, max_y);
-
-            self.up_canvas_active = false;
-            self.arm_programmatic_guard();
-            win32::clear_window_clip_rect(hwnd);
-            win32::set_window_bounds_async(hwnd, Some((clamped_x, clamped_y)), pw, collapsed_h);
-        }
-
-        if changed_dir {
-            Some(dir)
         } else {
             None
         }
@@ -318,59 +152,10 @@ impl WindowGeometry {
             return self.current_mini_direction(window, hwnd);
         }
 
-        let (pw, collapsed_h, expanded_h) = Self::mini_metrics(window);
-
-        // Fast zero-move path: bottom-anchored `344x220` canvas is already live — just toggle
-        // `SetWindowRgn` so opening & closing upward has ZERO HWND move and ZERO DWM flash!
-        if self.up_canvas_active {
-            if next_expanded {
-                self.mini_expanded = true;
-                self.mini_opened_up = true;
-                self.last_mini_direction = MiniDrawerDirection::Up;
-                win32::clear_window_clip_rect(hwnd);
-                return MiniDrawerDirection::Up;
-            }
-
-            self.mini_expanded = false;
-            self.mini_opened_up = false;
-
-            if let Some((pill_rect, work)) =
-                self.visible_pill_and_work(hwnd, collapsed_h, expanded_h)
-            {
-                let next_dir = preferred_mini_drawer_direction(
-                    pill_rect,
-                    work,
-                    collapsed_h,
-                    expanded_h,
-                    WORK_AREA_PAD_PX,
-                );
-                self.last_mini_direction = next_dir;
-
-                if next_dir == MiniDrawerDirection::Down {
-                    let max_x =
-                        (work.right - pw - WORK_AREA_PAD_PX).max(work.left + WORK_AREA_PAD_PX);
-                    let clamped_x = pill_rect.x.clamp(work.left + WORK_AREA_PAD_PX, max_x);
-                    let max_y = (work.bottom - collapsed_h).max(work.top + WORK_AREA_PAD_PX);
-                    let clamped_y = pill_rect.y.clamp(work.top + WORK_AREA_PAD_PX, max_y);
-
-                    self.up_canvas_active = false;
-                    self.arm_programmatic_guard();
-                    win32::clear_window_clip_rect(hwnd);
-                    win32::set_window_bounds_async(
-                        hwnd,
-                        Some((clamped_x, clamped_y)),
-                        pw,
-                        collapsed_h,
-                    );
-                    return MiniDrawerDirection::Down;
-                }
-            }
-
-            let clip_top = (expanded_h - collapsed_h).max(0);
-            win32::set_window_clip_rect(hwnd, 0, clip_top, pw, expanded_h);
-            return MiniDrawerDirection::Up;
-        }
-
+        let scale = window.scale_factor();
+        let pw = (MINI_W * scale).round() as i32;
+        let collapsed_h = (MINI_H_COLLAPSED * scale).round() as i32;
+        let expanded_h = (MINI_H_EXPANDED * scale).round() as i32;
         let ph = if next_expanded {
             expanded_h
         } else {
@@ -400,13 +185,7 @@ impl WindowGeometry {
 
         self.mini_expanded = next_expanded;
         self.mini_opened_up = next_expanded && direction == MiniDrawerDirection::Up;
-        if self.mini_opened_up {
-            // Stay in bottom-anchored `up_canvas` after this first expansion so closing & future
-            // opens use the zero-move `SetWindowRgn` path!
-            self.up_canvas_active = true;
-        }
         self.last_mini_direction = direction;
-        self.arm_programmatic_guard();
 
         win32::set_window_bounds_async(hwnd, target_pos, pw, ph);
         direction
@@ -460,7 +239,6 @@ pub fn build_main_window(
     window.set_outer_position(pos);
 
     let hwnd = window.hwnd() as HWND;
-    win32::disable_dwm_border_and_rounding(hwnd);
     win32::set_window_opacity(hwnd, init_opacity);
 
     (window, hwnd)

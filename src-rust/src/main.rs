@@ -63,7 +63,6 @@ pub enum UserEvent {
     TrayToggleTop,
     TrayToggleTimer,
     TrayQuit,
-    SettleMiniCanvas,
     HostsSyncResult {
         req_id: u64,
         ok: bool,
@@ -138,16 +137,7 @@ fn main() {
                 ..
             } => {
                 let view_mode = lock_state(&state).settings.view_mode;
-                if let Some(dir) =
-                    geometry.sync_moved_mini_direction(&window, hwnd, view_mode, &proxy)
-                {
-                    push_mini_placement(&webview, dir);
-                }
-            }
-
-            Event::UserEvent(UserEvent::SettleMiniCanvas) => {
-                let view_mode = lock_state(&state).settings.view_mode;
-                if let Some(dir) = geometry.settle_mini_canvas(&window, hwnd, view_mode, &proxy) {
+                if let Some(dir) = geometry.sync_moved_mini_direction(&window, hwnd, view_mode) {
                     push_mini_placement(&webview, dir);
                 }
             }
@@ -161,7 +151,7 @@ fn main() {
                     let mut s = lock_state(&state);
                     let next_mode = s.settings.view_mode.toggled();
                     s.settings.view_mode = next_mode;
-                    geometry.apply_mode(&window, hwnd, next_mode, &proxy);
+                    geometry.apply_mode(&window, hwnd, next_mode);
                     let dir = if next_mode.is_compact() {
                         Some(geometry.current_mini_direction(&window, hwnd))
                     } else {
