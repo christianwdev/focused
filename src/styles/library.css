@@ -49,6 +49,7 @@
   letter-spacing: -0.045em;
 }
 .project-tools {
+  position: relative;
   gap: 8px;
   flex-wrap: nowrap;
 }
@@ -66,7 +67,7 @@
   line-height: 1.2;
   letter-spacing: 0;
 }
-.project-tools > button {
+.project-actions > button {
   height: 36px;
   border-radius: 10px;
   white-space: nowrap;
@@ -79,6 +80,12 @@
   color: var(--text);
 }
 .project-field {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  margin-block: auto;
+  width: min(58%, 420px);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -111,11 +118,10 @@
 .project-field .icon-btn {
   width: 28px;
 }
-.project-tools:has([role='status']) {
-  flex-wrap: wrap;
-}
 .project-tools [role='status'] {
-  flex-basis: 100%;
+  position: absolute;
+  top: 100%;
+  right: 4px;
   text-align: right;
   color: var(--crimson-bright);
   font-size: 12px;

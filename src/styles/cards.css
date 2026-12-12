@@ -215,20 +215,6 @@
 .board-star[aria-pressed='true'] {
   color: var(--amber);
 }
-.board-move {
-  position: relative;
-}
-.board-move select {
-  opacity: 0;
-  position: absolute;
-  inset: 0;
-  cursor: pointer;
-  width: 100%;
-  color-scheme: dark;
-}
-.board-move:focus-within {
-  outline: 1px solid var(--accent);
-}
 .board-status {
   gap: 12px;
   flex-wrap: wrap;

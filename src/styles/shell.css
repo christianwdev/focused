@@ -657,8 +657,7 @@
   padding: 0 2px;
 }
 
-.text-input,
-.select-input {
+.text-input {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -669,18 +668,12 @@
   transition: border-color 0.14s ease;
 }
 
-.text-input:focus,
-.select-input:focus {
+.text-input:focus {
   border-color: var(--border-strong);
 }
 
 .text-input::placeholder {
   color: var(--text-muted);
-}
-
-.select-input option {
-  background: #14161c;
-  color: var(--text);
 }
 
 .btn {

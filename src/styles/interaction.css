@@ -1,0 +1,159 @@
+/* Keep keyboard focus inside scroll clips, including the compact HUD. */
+:root {
+  --ease-out: cubic-bezier(0.2, 0.75, 0.22, 1);
+  color-scheme: dark;
+}
+:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: -2px;
+}
+:where(button, [tabindex]):focus:not(:focus-visible) {
+  outline: none;
+}
+input,
+textarea {
+  caret-color: var(--mint);
+  accent-color: var(--mint);
+}
+.text-input:focus,
+.project-field:focus-within,
+.library-search:focus-within,
+.guard-add-bar:focus-within {
+  border-color: var(--mint);
+}
+::selection {
+  background: rgb(45 212 160 / 26%);
+  color: var(--text);
+}
+input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.project-actions,
+.choice-panel button,
+.focus-select-full {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.project-actions[aria-hidden='true'] {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(8px);
+}
+.project-field {
+  z-index: 1;
+}
+.focus-select-full {
+  width: 100%;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  padding: 9px 12px;
+  background: var(--surface-active);
+  border-radius: 10px;
+}
+.focus-select-full:hover,
+.choice-panel button:hover {
+  background: var(--surface-active);
+}
+.focus-select-full svg {
+  color: var(--text-secondary);
+  margin-left: auto;
+  flex: none;
+}
+.choice-panel {
+  position: fixed;
+  z-index: 1050;
+  background: #16181f;
+  padding: 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow:
+    var(--inner-light),
+    0 14px 36px rgb(0 0 0 / 48%);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.choice-panel button {
+  width: 100%;
+  padding: 8px 10px;
+  min-height: 34px;
+  border-radius: 7px;
+  text-align: left;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+.choice-panel .general-dot {
+  border: 1px solid var(--text-muted);
+}
+.choice-panel svg {
+  flex: none;
+}
+.choice-panel button[aria-selected='true'] {
+  color: var(--text);
+  background: var(--mint-soft);
+}
+.choice-panel button[aria-selected='true'] svg:last-child {
+  color: var(--mint);
+}
+.choice-panel span.tag-text {
+  flex: 1;
+}
+.choice-panel small {
+  max-width: 32%;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .project-tools h1,
+  .project-actions {
+    transition:
+      opacity 150ms ease,
+      transform 185ms var(--ease-out);
+  }
+  .project-field {
+    transform-origin: right center;
+    animation: openField 225ms var(--ease-out);
+  }
+  .choice-panel,
+  .action-menu,
+  .project-dialog,
+  .library-grid,
+  .library-empty {
+    animation: surfaceIn 165ms var(--ease-out);
+  }
+}
+@keyframes openField {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 0 64% round 10px);
+    transform: translateX(4px);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 round 10px);
+    transform: translateX(0);
+  }
+}
+@keyframes surfaceIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+  }
+}
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
+}

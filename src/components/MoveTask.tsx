@@ -1,6 +1,7 @@
-import { FolderInput } from 'lucide-react';
+import { Folder, FolderInput, Inbox } from 'lucide-react';
 import type { TaskItem } from '../../shared/types';
 import { useFocused } from '../context/FocusedContext';
+import { ChoiceMenu } from './ChoiceMenu';
 
 export function MoveTask({ task, onMoved }: { task: TaskItem; onMoved?: () => void }) {
   const { state, actions } = useFocused();
@@ -8,23 +9,21 @@ export function MoveTask({ task, onMoved }: { task: TaskItem; onMoved?: () => vo
   if (state.projects.length < 2) return null;
 
   return (
-    <label className="icon-btn board-move" title="Move to project">
+    <ChoiceMenu
+      className="icon-btn board-move"
+      label="Move to project"
+      value={task.projectId ?? ''}
+      options={state.projects.map(p => ({
+        id: p.id,
+        label: p.name,
+        icon: p.id ? <Folder size={15} /> : <Inbox size={15} />,
+      }))}
+      onChange={async project => {
+        await actions.editProject({ op: 'move', task: task.id, project });
+        onMoved?.();
+      }}
+    >
       <FolderInput size={15} />
-      <select
-        aria-label="Move to project"
-        value={task.projectId ?? ''}
-        onChange={async e => {
-          const project = e.target.value;
-          await actions.editProject({ op: 'move', task: task.id, project });
-          onMoved?.();
-        }}
-      >
-        {state.projects.map(p => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    </ChoiceMenu>
   );
 }
