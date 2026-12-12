@@ -8,7 +8,7 @@ import { FocusedProvider } from './context/FocusedContext';
 import { useCloudSync } from './hooks/useCloudSync';
 import { type ToastMessage, useFocusedActions } from './hooks/useFocusedActions';
 import { useWindowMorph } from './hooks/useWindowMorph';
-import { compareOpenTasks } from './utils/tasks';
+import { projectTasks, compareOpenTasks } from './utils/tasks';
 
 const TOAST_DURATION_MS = 5_000;
 
@@ -113,7 +113,9 @@ export function App() {
     );
   }
 
-  const openTasks = state.tasks.filter(t => !t.completed).toSorted(compareOpenTasks);
+  const openTasks = projectTasks(state)
+    .filter(t => !t.completed)
+    .toSorted(compareOpenTasks);
 
   const handleToggleTimer = () =>
     state.timer.running ? actions.pauseTimer() : actions.startTimer();

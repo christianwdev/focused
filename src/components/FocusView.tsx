@@ -5,8 +5,33 @@ import { FocusStatsSection } from './focus/FocusStatsSection';
 
 const SPRINT_PRESETS = [25, 45, 60, 90] as const;
 
-export function FocusView() {
+function FocusPicker() {
   const { state, actions, openTasks } = useFocused();
+  const selected = state.tasks.find(t => !t.completed && t.id === state.timer.activeTaskId);
+
+  return (
+    <select
+      className="select-input focus-select-full"
+      aria-label="Active focus task"
+      value={selected?.id ?? ''}
+      onChange={e => actions.setTimerConfig({ activeTaskId: e.target.value || null })}
+    >
+      <option value="">General focus</option>
+      {selected && selected.projectId !== state.selectedProjectId && (
+        <option value={selected.id}>Other project · {selected.title}</option>
+      )}
+      {openTasks.map(t => (
+        <option key={t.id} value={t.id}>
+          {t.tag ? `[${t.tag}] ` : ''}
+          {t.title}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function FocusView() {
+  const { state, actions } = useFocused();
   const { timer } = state;
 
   const displaySeconds =
@@ -14,7 +39,7 @@ export function FocusView() {
       ? Math.max(0, timer.targetSeconds - timer.elapsedSeconds)
       : timer.elapsedSeconds;
 
-  const selected = openTasks.find(task => task.id === timer.activeTaskId);
+  const selected = state.tasks.find(task => !task.completed && task.id === timer.activeTaskId);
   const inSession = timer.running || timer.elapsedSeconds > 0;
 
   const progress =
@@ -34,20 +59,7 @@ export function FocusView() {
             </span>
           )}
         </div>
-        <select
-          className="select-input focus-select-full"
-          aria-label="Active focus task"
-          value={selected?.id ?? ''}
-          onChange={e => actions.setTimerConfig({ activeTaskId: e.target.value || null })}
-        >
-          <option value="">General focus</option>
-          {openTasks.map(t => (
-            <option key={t.id} value={t.id}>
-              {t.tag ? `[${t.tag}] ` : ''}
-              {t.title}
-            </option>
-          ))}
-        </select>
+        <FocusPicker />
         {inSession && <span className="muted">Switching tasks ends the current session.</span>}
         <div className="segmented-pill">
           <button

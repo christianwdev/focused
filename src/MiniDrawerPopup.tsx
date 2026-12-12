@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AppState, MiniPlacement, TaskItem } from '../shared/types';
 import { getFocusedApi } from './bridge/focusedApi';
 import { MiniQueueDrawer } from './components/compact/MiniQueueDrawer';
-import { compareOpenTasks, getModeClass } from './utils/tasks';
+import { projectTasks, compareOpenTasks, getModeClass } from './utils/tasks';
 import { usePendingEdits } from './hooks/usePendingEdits';
 
 const COMPLETE_ANIMATION_MS = 500;
@@ -76,7 +76,10 @@ export function MiniDrawerPopup() {
 
   if (!state) return null;
 
-  const openTasks = state.tasks.filter(t => !t.completed).toSorted(compareOpenTasks);
+  const openTasks = projectTasks(state)
+    .filter(t => !t.completed)
+    .toSorted(compareOpenTasks);
+
   const upNextTasks = openTasks.filter(t => t.id !== state.timer.activeTaskId);
 
   const handleFocusTask = async (taskId: string) => {
