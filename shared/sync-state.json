@@ -1,0 +1,87 @@
+{
+  "version": 2,
+  "lastActiveDate": "2026-12-08",
+  "tasks": [
+    {
+      "id": "task-1",
+      "title": "Ship sync server",
+      "tag": "Agent queue",
+      "notes": "[x] Test cloud sync\n[ ] Review changes\nhttps://example.com/pull/42",
+      "completed": false,
+      "completedAt": null,
+      "pinned": true,
+      "daily": false,
+      "totalSeconds": 120,
+      "createdAt": "2026-12-08T10:00:00.000Z",
+      "order": 0,
+      "projectId": "work",
+      "repeatDays": 31,
+      "todaySeconds": 90
+    },
+    {
+      "id": "task-2",
+      "title": "Plan next sprint",
+      "tag": "",
+      "notes": "",
+      "completed": false,
+      "completedAt": null,
+      "pinned": false,
+      "daily": false,
+      "totalSeconds": 0,
+      "createdAt": "2026-12-08T10:00:00.000Z",
+      "order": 1,
+      "projectId": "",
+      "todaySeconds": 0
+    }
+  ],
+  "sessions": [],
+  "dailyStats": {
+    "2026-12-08": {
+      "date": "2026-12-08",
+      "workedSeconds": 600,
+      "sessionsCount": 1,
+      "blockedAttempts": 2,
+      "tasksCompleted": 1
+    }
+  },
+  "timer": {
+    "running": false,
+    "mode": "focus",
+    "activeTaskId": "task-1",
+    "elapsedSeconds": 0,
+    "targetSeconds": 2700,
+    "sessionStartedAt": null,
+    "autoLockGuard": true
+  },
+  "guardedApps": [],
+  "guardedSites": [],
+  "lockdown": {
+    "active": false,
+    "endsAt": null,
+    "strictMode": true,
+    "durationMinutes": 60
+  },
+  "settings": {
+    "alwaysOnTop": true,
+    "opacity": 0.9,
+    "compactMode": false,
+    "viewMode": "full",
+    "launchOnStartup": true,
+    "dailyGoalMinutes": 120,
+    "hostsBlockingSynced": false
+  },
+  "recentBlocks": [],
+  "projects": [
+    {
+      "id": "",
+      "name": "Inbox",
+      "lists": []
+    },
+    {
+      "id": "work",
+      "name": "Design studio",
+      "lists": ["Agent queue", "Review", "Ready to ship"]
+    }
+  ],
+  "selectedProjectId": "work"
+}

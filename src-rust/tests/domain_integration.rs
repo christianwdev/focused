@@ -1281,3 +1281,25 @@ fn daily_reset_leaves_markdown_code_blocks_untouched() {
         "~~~md\n[x] example\n~~~\n[ ] actual"
     );
 }
+
+#[test]
+fn desktop_sync_contract_round_trips_and_applies_projects() {
+    let wire: serde_json::Value =
+        serde_json::from_str(include_str!("../../shared/sync-state.json")).unwrap();
+    let remote: AppState = serde_json::from_value(wire.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&remote).unwrap(), wire);
+    let now = fixed_time();
+    let day = remote.last_active_date.clone();
+    let mut state = default_state(now, &day);
+    let expected = remote.clone();
+    dispatch_domain_command(
+        &mut state,
+        IpcCommand::StateApplySync(Box::new(ApplySyncedStateArgs { state: remote })),
+        now,
+        &day,
+    );
+    assert_eq!(state.projects, expected.projects);
+    assert_eq!(state.tasks, expected.tasks);
+    // A valid local selection stays local even when another device is on Work.
+    assert!(state.selected_project_id.is_empty());
+}

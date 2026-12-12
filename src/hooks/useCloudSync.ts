@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppState, SyncConfig } from '../../shared/types';
+import { canBackfillWorkspace, recoverWorkspace } from '../utils/syncWorkspace';
 import { getFocusedApi } from '../bridge/focusedApi';
 import {
   authenticateDesktop,
@@ -22,35 +23,41 @@ interface SyncOutcome {
   fingerprintedState?: AppState;
 }
 
+async function pushSnapshot(
+  cfg: SyncConfig,
+  curState: AppState,
+  persistSyncConfig: (next: SyncConfig) => Promise<SyncConfig>,
+): Promise<SyncOutcome> {
+  const pushed = await pushRemoteState(cfg, curState);
+
+  if (!pushed.ok) {
+    if (pushed.unauthorized) {
+      await persistSyncConfig({ ...cfg, sessionToken: null, csrfToken: null });
+
+      return { status: 'error', error: pushed.error };
+    }
+
+    return { status: pushed.incompatible ? 'error' : 'offline', error: pushed.error };
+  }
+
+  await persistSyncConfig(pushed.config);
+
+  if (pushed.data.merged) {
+    const applied = await getFocusedApi().applySyncedState(pushed.data.state);
+
+    return { status: 'synced', error: null, appliedState: applied, fingerprintedState: applied };
+  }
+
+  return { status: 'synced', error: null, fingerprintedState: curState };
+}
+
 async function executeSyncCycle(
   cfg: SyncConfig,
   curState: AppState,
   forcePush: boolean,
   persistSyncConfig: (next: SyncConfig) => Promise<SyncConfig>,
 ): Promise<SyncOutcome> {
-  if (forcePush) {
-    const pushed = await pushRemoteState(cfg, curState);
-
-    if (!pushed.ok) {
-      if (pushed.unauthorized) {
-        await persistSyncConfig({ ...cfg, sessionToken: null, csrfToken: null });
-
-        return { status: 'error', error: pushed.error };
-      }
-
-      return { status: 'offline', error: pushed.error };
-    }
-
-    await persistSyncConfig(pushed.config);
-
-    if (pushed.data.merged) {
-      const applied = await getFocusedApi().applySyncedState(pushed.data.state);
-
-      return { status: 'synced', error: null, appliedState: applied, fingerprintedState: applied };
-    }
-
-    return { status: 'synced', error: null, fingerprintedState: curState };
-  }
+  if (forcePush) return pushSnapshot(cfg, curState, persistSyncConfig);
 
   const pulled = await pullRemoteState(cfg);
 
@@ -66,17 +73,22 @@ async function executeSyncCycle(
 
   const activeCfg = pulled.config;
 
-  if (pulled.data.revision === 0 || !pulled.data.state) {
-    const pushed = await pushRemoteState(activeCfg, curState);
+  // A server upgrade doesn't bump revisions. Backfill an older snapshot
+  // only when we know the device owns exactly this revision.
+  const backfill =
+    pulled.data.workspaceSync &&
+    pulled.data.state &&
+    canBackfillWorkspace(pulled.data.state, curState) &&
+    activeCfg.revision > 0 &&
+    pulled.data.revision === activeCfg.revision;
 
-    if (!pushed.ok) return { status: 'offline', error: pushed.error };
-    await persistSyncConfig(pushed.config);
-
-    return { status: 'synced', error: null, fingerprintedState: curState };
+  if (pulled.data.revision === 0 || !pulled.data.state || backfill) {
+    return pushSnapshot(activeCfg, curState, persistSyncConfig);
   }
 
   if (pulled.data.revision > activeCfg.revision) {
-    const applied = await getFocusedApi().applySyncedState(pulled.data.state);
+    const remote = recoverWorkspace(pulled.data.state, curState, activeCfg.revision);
+    const applied = await getFocusedApi().applySyncedState(remote);
 
     await persistSyncConfig({
       ...activeCfg,
