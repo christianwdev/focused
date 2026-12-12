@@ -94,7 +94,7 @@ Focused uses a layered verification stack:
 - **Tests:** Rust domain integration tests, `proptest` property tests, a 20,000-step seeded **Deterministic Simulation Test**, and `bun test` + `fast-check` frontend suites.
 - **Formal spec:** TLA+ model of the Lockdown + Guard state machine in [`specs/LockdownGuard.tla`](./specs/LockdownGuard.tla).
 
-The Windows workflow test runs in local checks, on pull requests and before publishing a release. It uses the bundled renderer and temporary storage, with no guard workers or cloud login. It checks both pin controls, tray visibility after an external restore, task priority, step edits, Markdown preview, recurrence, focus selection, project and list changes, Guard search, API key rotation, and compact reordering and focus. To reproduce a regression, add the interaction to `src-rust/src/window_smoke.js` and assert native state in `window_smoke.rs`. Keep timer and schedule edge cases in the deterministic Rust tests.
+Windows CI runs the interactive window tests on pull requests and before publishing a release. The WebView2 test opens, pins and maximizes real windows. It uses the bundled renderer and temporary storage, with no guard workers or cloud login. It checks both pin controls, tray visibility after an external restore, task priority, step edits, Markdown preview, recurrence, focus selection, project and list changes, Guard search, API key rotation, and compact reordering and focus. To reproduce a regression, add the interaction to `src-rust/src/window_smoke.js` and assert native state in `window_smoke.rs`. Keep timer and schedule edge cases in the deterministic Rust tests.
 
 ## Development
 
@@ -102,9 +102,11 @@ Requires [Bun](https://bun.sh) and a Rust toolchain (MSVC or GNU on Windows; Lin
 
 ```bash
 bun install
-bun run check:all   # Frontend and Rust suites, then WebView2 on a Windows desktop
+bun run check:all   # Same as check:headless. Builds the renderer and runs all non-UI checks.
 bun run build       # Build renderer + native Windows release binary
 ```
+
+Local checks and plain `cargo test` leave your desktop alone. To watch the two interactive Windows tests locally, run `bun run test:windows:visible` when you can spare the keyboard focus.
 
 Windows CI builds the installer with Inno Setup 6, tests a fresh install, an upgrade and removal, then publishes only `FocusedSetup.exe` on a release tag. For a local package, run `bun run package:setup` after the build. Packaging downloads and verifies Microsoft's signed WebView2 bootstrapper.
 

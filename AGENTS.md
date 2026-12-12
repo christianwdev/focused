@@ -11,6 +11,8 @@ bun run check:all     # TS (oxlint, oxfmt, tsc, knip, bun test) + Rust (fmt, cli
 bun run build         # Full renderer + Windows release binary
 ```
 
+Local checks are headless. Keep tests that create windows under `window_smoke` with `#[ignore]` so plain `cargo test` stays quiet. Windows CI runs the interactive suite for PRs and releases. Only run `bun run test:windows:visible` locally when the user explicitly asks for visible tests.
+
 ## Non-Negotiable Safety Invariants
 
 1. **Protected processes & Riot Vanguard safety:** Never weaken `PROTECTED_PROCESSES` or `builtin_skip_if_running` in `src-rust/src/domain/validation.rs`. Focused must never terminate Windows system processes, itself, Riot Vanguard (`vgc.exe`/`vgtray.exe`/`vgk.sys`), or Riot launchers while an active Valorant/League match is running.

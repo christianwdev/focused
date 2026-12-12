@@ -54,10 +54,10 @@ jobs:
         working-directory: src-rust
         run: cargo test
 
-      - name: Exercise Windows workflows in WebView2
+      - name: Test native window visibility and WebView2 workflows
         timeout-minutes: 5
-        working-directory: src-rust
-        run: cargo test --release --bin focused window_smoke -- --ignored --nocapture
+        shell: pwsh
+        run: ./scripts/test-windows-ui.ps1 -Visible -Release
 
       - name: Build Windows release binary
         working-directory: src-rust

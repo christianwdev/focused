@@ -691,7 +691,7 @@ try {
 }
 
 #[cfg(test)]
-mod tests {
+mod window_smoke {
     use super::*;
     use crate::window::toggle_visibility;
     use tao::event_loop::EventLoopBuilder;
@@ -699,6 +699,7 @@ mod tests {
     use tao::window::WindowBuilder;
 
     #[test]
+    #[ignore = "opens and activates windows on an interactive Windows desktop"]
     fn hide_after_external_restore_and_toggle_without_focus() {
         let event_loop = EventLoopBuilder::new().with_any_thread(true).build();
         let window = WindowBuilder::new()
