@@ -62,13 +62,29 @@ function Invoke-UpdateTest([string]$Expected, [string]$Approval) {
   $start.EnvironmentVariables['TEMP'] = $root
   $start.EnvironmentVariables['FIXTURE'] = $setup
   $start.EnvironmentVariables['METADATA'] = ($release | ConvertTo-Json -Depth 5 -Compress)
-  $helper = [Diagnostics.Process]::Start($start)
+  # .NET Framework creates an auto-flushing stdin writer during Start.
+  # Its default console encoding can emit a BOM before we even write to it.
+  $encoding = [Console]::InputEncoding
+  try {
+    if ($encoding.GetPreamble().Length) {
+      [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+    }
+    $helper = [Diagnostics.Process]::Start($start)
+  } finally {
+    if ($encoding.GetPreamble().Length) { [Console]::InputEncoding = $encoding }
+  }
   $reply = $helper.StandardOutput.ReadLine()
   if ($reply -ne $Expected) { throw "Expected $Expected, got $reply" }
-  if ($Approval) { $helper.StandardInput.WriteLine($Approval) }
-  $helper.StandardInput.Close()
+  # Use the same ASCII bytes and single LF as the desktop's approval pipe.
+  $pipe = $helper.StandardInput.BaseStream
+  if ($Approval) {
+    $bytes = [Text.Encoding]::ASCII.GetBytes($Approval + [char]10)
+    $pipe.Write($bytes, 0, $bytes.Length)
+  }
+  $pipe.Close()
   if ($Approval -eq 'INSTALL') {
-    if ($helper.WaitForExit(300) -or (Test-Path $done)) { throw 'Did not wait for the running app' }
+    if ($helper.WaitForExit(300)) { throw "Helper exited before the app closed (exit $($helper.ExitCode))" }
+    if (Test-Path $done) { throw 'Restarted before the app closed' }
     New-Item -Path (Join-Path $dir 'close') -ItemType File | Out-Null
   }
   if (!$helper.WaitForExit(15000)) { throw 'Update helper timed out' }
@@ -93,6 +109,7 @@ try {
   Invoke-UpdateTest 'VERIFY' ''
   $release.prerelease = $false
   Invoke-UpdateTest 'READY' ''
+  Invoke-UpdateTest 'READY' 'INVALID'
   if ((Test-Path $done) -or $owner.HasExited) { throw 'Cancelled update interrupted the app' }
   Invoke-UpdateTest 'READY' 'INSTALL'
   for ($i=0; $i -lt 50 -and !(Test-Path $done); $i++) { Start-Sleep -Milliseconds 100 }
