@@ -13,12 +13,12 @@ try {
   cargo clippy --all-targets -- -D warnings
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-  Write-Host '==> Running Rust tests...' -ForegroundColor Cyan
-  cargo test
+  # Check that both window tests are excluded before starting any test.
+  & (Join-Path $PSScriptRoot 'test-windows-ui.ps1')
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-  Write-Host '==> Exercising native Windows workflows in WebView2...' -ForegroundColor Cyan
-  cargo test --bin focused window_smoke -- --ignored --nocapture
+  Write-Host '==> Running headless Rust tests...' -ForegroundColor Cyan
+  cargo test
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally {
   Pop-Location
