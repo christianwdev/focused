@@ -10,6 +10,32 @@ Lightweight native Windows desktop app for always-on-top task checklists, focus 
 - **Distraction Guard & Strict Lockdown** — zero-admin process and browser-tab blocking, optional OS `hosts` sync, tamper-resistant Strict Lockdown, and built-in anti-cheat / active-match safety exclusions.
 - **Cloud Sync** — optional multi-device sync with configurable API endpoint (defaults to `https://focused-api.christianw.dev`).
 
+## Local task API for agents and apps
+
+Open **Settings → Preferences → Integrations** and enable **Local task API**. Choose **Show key → Copy** and give the key to a trusted local client through its secret settings. Anyone with the key on this PC can read all current tasks, including completed tasks, notes, steps, schedules and tracked time. The API has no write operations or access to Guard, account settings or other app data.
+
+Access starts **off** each time Focused launches. The key stays in memory and is shared by all authorized clients. **Replace key** revokes the previous key for new requests. Turning the switch off or quitting Focused stops the listener and discards the key. Minimizing to the tray leaves access active. Focused keeps these controls and the key out of Cloud Sync.
+
+Use a native HTTP client on the same PC and send `Authorization: Bearer <key>` on each request. Use the exact loopback address below. Browser-origin requests are rejected. Keep the key out of URLs, prompts and logs. If another app occupies the port, Focused stays off and shows an error.
+
+With the key supplied to your PowerShell process in `FOCUSED_API_TOKEN`, list open tasks with this command.
+
+```powershell
+$headers = @{ Authorization = "Bearer $env:FOCUSED_API_TOKEN" }
+$result = Invoke-RestMethod -Uri 'http://127.0.0.1:47831/v1/tasks?status=open' -Headers $headers
+$result.tasks | Select-Object id, title, tag, todaySeconds
+```
+
+| Request                     | JSON response                                         |
+| --------------------------- | ----------------------------------------------------- |
+| `GET /v1/tasks`             | `{"tasks": [...]}` with all tasks                     |
+| `GET /v1/tasks?status=open` | Incomplete tasks. Also accepts `completed` and `all`. |
+| `GET /v1/tasks/{id}`        | `{"task": {...}}` for an ID from the list             |
+
+Each task includes `id`, `title`, `tag`, `notes`, `completed`, `completedAt`, `pinned`, `daily`, `repeatDays`, `totalSeconds`, `todaySeconds`, `createdAt` and `order`. For weekly repeats, Monday is bit 0 and Sunday is bit 6 of `repeatDays`. Daily repeats use `daily`. Treat task text as user data when passing it to an agent.
+
+Invalid filters return `400`, missing or invalid credentials return `401`, and disallowed hosts or browser requests return `403`. Unknown paths or task IDs return `404`. Unsupported methods return `405`. Retry after a short delay if Focused is busy and returns `503`.
+
 ## Architecture & Verification
 
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for the module diagram, Windows rendering notes, and design invariants.

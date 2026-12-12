@@ -737,6 +737,7 @@ fn init_script_wire_contract_deserializes_every_ipc_method() {
         json!({ "id": 28, "method": "window:drag", "args": {} }),
         json!({ "id": 29, "method": "app:quit", "args": { "force": false } }),
         json!({ "id": 30, "method": "app:open-data-folder", "args": {} }),
+        json!({ "id": 35, "method": "agent-api:control", "args": "status" }),
         json!({ "id": 31, "method": "sync:get-config", "args": {} }),
         json!({ "id": 32, "method": "sync:set-config", "args": { "config": { "serverUrl": "https://focused-api.christianw.dev", "email": null, "sessionToken": null, "csrfToken": null, "deviceId": "dev-1", "revision": 0, "lastSyncedAt": null } } }),
         json!({ "id": 33, "method": "state:apply-sync", "args": { "state": sample_state } }),

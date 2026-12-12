@@ -6,6 +6,8 @@ fn main() {
 }
 
 #[cfg(windows)]
+mod agent_api;
+#[cfg(windows)]
 mod bridge;
 #[cfg(windows)]
 mod store;
@@ -101,6 +103,7 @@ fn main() {
         }
     };
     let state = Arc::new(Mutex::new(initial));
+    let mut agent_api = agent_api::AgentApi::new(47831);
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
@@ -352,6 +355,7 @@ fn main() {
                     &webview
                 };
                 let mut ctx = ShellContext {
+                    agent_api: &mut agent_api,
                     state: &state,
                     window: &window,
                     hwnd,

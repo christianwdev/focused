@@ -90,6 +90,7 @@ pub fn dispatch_domain_command(
         | IpcCommand::WindowGetMiniPlacement
         | IpcCommand::GuardRunningApps
         | IpcCommand::SitesSyncHosts(_)
+        | IpcCommand::AgentApi(_)
         | IpcCommand::SyncGetConfig
         | IpcCommand::SyncSetConfig(_) => DispatchResult::noop(),
     };

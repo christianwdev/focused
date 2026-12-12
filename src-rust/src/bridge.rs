@@ -125,6 +125,7 @@ const INIT_SCRIPT: &str = r#"
     minimizeToTray: () => call('window:hide-to-tray'),
     quitApp: (force) => call('app:quit', { force: Boolean(force) }),
     openDataFolder: () => call('app:open-data-folder'),
+    controlAgentApi: (action) => call('agent-api:control', action),
     getSyncConfig: () => call('sync:get-config'),
     setSyncConfig: (config) => call('sync:set-config', { config }),
     applySyncedState: (state) => call('state:apply-sync', { state }),
@@ -215,6 +216,7 @@ pub fn resolve_ipc(webview: &WebView, id: u64, payload: &Value) {
 }
 
 pub struct ShellContext<'a> {
+    pub agent_api: &'a mut crate::agent_api::AgentApi,
     pub state: &'a Arc<Mutex<AppState>>,
     pub window: &'a Window,
     pub hwnd: HWND,
@@ -258,6 +260,11 @@ pub fn handle_ipc_message(raw: &str, ctx: &mut ShellContext<'_>) {
             let apps = win32::list_visible_apps();
             let val = serde_json::to_value(apps).unwrap_or_else(|_| Value::Array(vec![]));
             resolve_ipc(ctx.caller_webview, envelope.id, &val);
+        }
+
+        IpcCommand::AgentApi(action) => {
+            let result = ctx.agent_api.control(action, ctx.state);
+            resolve_ipc(ctx.caller_webview, envelope.id, &result);
         }
 
         IpcCommand::SyncGetConfig => {
