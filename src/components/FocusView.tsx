@@ -37,7 +37,7 @@ export function FocusView() {
         <select
           className="select-input focus-select-full"
           aria-label="Active focus task"
-          value={timer.activeTaskId ?? ''}
+          value={selected?.id ?? ''}
           onChange={e => actions.setTimerConfig({ activeTaskId: e.target.value || null })}
         >
           <option value="">General focus</option>
@@ -53,6 +53,7 @@ export function FocusView() {
           <button
             type="button"
             className={`seg-opt ${timer.mode === 'focus' ? 'active' : ''}`}
+            aria-pressed={timer.mode === 'focus'}
             disabled={inSession}
             onClick={() => actions.setTimerConfig({ mode: 'focus' })}
           >
@@ -61,6 +62,7 @@ export function FocusView() {
           <button
             type="button"
             className={`seg-opt ${timer.mode === 'stopwatch' ? 'active' : ''}`}
+            aria-pressed={timer.mode === 'stopwatch'}
             disabled={inSession}
             onClick={() => actions.setTimerConfig({ mode: 'stopwatch' })}
           >

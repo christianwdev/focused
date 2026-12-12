@@ -800,3 +800,26 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.focus-switcher-popover .picker-option {
+  min-height: 31px;
+  flex-shrink: 0;
+}
+.focus-switcher-popover .picker-option:focus-visible {
+  outline: 1px solid var(--mint);
+  outline-offset: -1px;
+}
+.switcher-tag {
+  max-width: 33%;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+}
+.focus-switcher-popover .ac-hint {
+  flex-shrink: 0;
+}
+.focus-strip-wrap:has(.focus-switcher-popover) {
+  z-index: 45;
+}
