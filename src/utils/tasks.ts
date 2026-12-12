@@ -1,4 +1,8 @@
-import type { TaskItem } from '../../shared/types';
+import type { AppState, TaskItem } from '../../shared/types';
+
+export function projectTasks(state: AppState) {
+  return state.tasks.filter(task => (task.projectId ?? '') === state.selectedProjectId);
+}
 
 export function compareOpenTasks(a: TaskItem, b: TaskItem): number {
   if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;

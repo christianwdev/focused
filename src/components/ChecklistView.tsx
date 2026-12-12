@@ -6,18 +6,18 @@ import { useFocused } from '../context/FocusedContext';
 import { useChecklistTimers } from '../hooks/useChecklistTimers';
 import { usePointerDrag } from '../hooks/usePointerDrag';
 import { getTagColor } from '../utils/tags';
-import { compareOpenTasks } from '../utils/tasks';
+import { projectTasks, compareOpenTasks } from '../utils/tasks';
 import { FloatingDragOverlay } from './checklist/FloatingDragOverlay';
 import { QuickAddTaskBar } from './checklist/QuickAddTaskBar';
 import { type ChecklistRowUiState, TaskItemSlot } from './checklist/TaskItemSlot';
 import { TagPopover } from './TagPopover';
 
-function partitionTasks(tasks: TaskItem[], selectedTag: string) {
-  const tagSet = new Set<string>();
+function partitionTasks(tasks: TaskItem[], selectedTag: string, lists: string[]) {
+  const tagSet = new Set<string>(lists);
 
   for (const t of tasks) if (t.tag) tagSet.add(t.tag);
   const allTags = Array.from(tagSet).toSorted((a, b) => a.localeCompare(b));
-  const filtered = tasks.filter(t => selectedTag === 'all' || t.tag === selectedTag);
+  const filtered = tasks.filter(t => !tagSet.has(selectedTag) || t.tag === selectedTag);
 
   return {
     allTags,
@@ -41,8 +41,8 @@ function TagFilterStrip({ tags, selectedTag, onSelect }: TagFilterStripProps) {
     <div className="project-filter-strip">
       <button
         type="button"
-        className={`chip ${selectedTag === 'all' ? 'active' : ''}`}
-        onClick={() => onSelect('all')}
+        className={`chip ${selectedTag === '' ? 'active' : ''}`}
+        onClick={() => onSelect('')}
       >
         All
       </button>
@@ -52,7 +52,7 @@ function TagFilterStrip({ tags, selectedTag, onSelect }: TagFilterStripProps) {
           key={tag}
           type="button"
           className={`chip ${selectedTag === tag ? 'active' : ''}`}
-          onClick={() => onSelect(selectedTag === tag ? 'all' : tag)}
+          onClick={() => onSelect(selectedTag === tag ? '' : tag)}
         >
           <span className="p-dot" style={{ background: getTagColor(tag) }} />
           <span className="tag-text" title={tag}>
@@ -100,7 +100,7 @@ function CompletedTasksAccordion({
 
 export function ChecklistView() {
   const { state, actions } = useFocused();
-  const [selectedTag, setSelectedTag] = useState('all');
+  const [selectedTag, setSelectedTag] = useState('');
   const [showCompleted, setShowCompleted] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [collapsedSubsteps, setCollapsedSubsteps] = useState<Record<string, boolean>>({});
@@ -113,7 +113,11 @@ export function ChecklistView() {
     onCloseEditIfMatches: id => setEditingTaskId(cur => (cur === id ? null : cur)),
   });
 
-  const { allTags, activeTasks, doneTasks } = partitionTasks(state.tasks, selectedTag);
+  const { allTags, activeTasks, doneTasks } = partitionTasks(
+    projectTasks(state),
+    selectedTag,
+    state.projects.find(p => p.id === state.selectedProjectId)?.lists ?? [],
+  );
 
   const drag = usePointerDrag({
     activeTasks,
@@ -191,10 +195,24 @@ export function ChecklistView() {
 
   return (
     <>
+      {state.projects.length > 1 && (
+        <select
+          className="select-input project-select"
+          aria-label="Current project"
+          value={state.selectedProjectId}
+          onChange={e => actions.editProject({ op: 'select', id: e.target.value })}
+        >
+          {state.projects.map(p => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      )}
       <QuickAddTaskBar
         inputRef={inputRef}
         allTags={allTags}
-        selectedTag={selectedTag}
+        selectedTag={allTags.includes(selectedTag) ? selectedTag : ''}
         onAddTask={actions.addTask}
       />
 

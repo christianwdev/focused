@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ProjectBoard } from '../ProjectBoard';
 import type React from 'react';
 import { X } from 'lucide-react';
-import type { AppState, TaskItem } from '../../../shared/types';
+import type { AppState } from '../../../shared/types';
 import { useFocused } from '../../context/FocusedContext';
 import type { MorphState } from '../../hooks/useWindowMorph';
 import { getTodayKey } from '../../utils/format';
@@ -59,7 +59,7 @@ function computeMorphLayout(morph: MorphState | null, modeClass: string) {
   };
 }
 
-function computeHudMetrics(state: AppState, openTasks: TaskItem[]) {
+function computeHudMetrics(state: AppState) {
   const todayWorked = state.dailyStats[getTodayKey()]?.workedSeconds ?? 0;
 
   const goalPct = Math.min(
@@ -67,7 +67,8 @@ function computeHudMetrics(state: AppState, openTasks: TaskItem[]) {
     (todayWorked / Math.max(60, state.settings.dailyGoalMinutes * 60)) * 100,
   );
 
-  const activeTask = openTasks.find(t => t.id === state.timer.activeTaskId) ?? null;
+  const activeTask =
+    state.tasks.find(t => !t.completed && t.id === state.timer.activeTaskId) ?? null;
 
   const ribbonClock =
     state.timer.mode === 'focus'
@@ -129,7 +130,7 @@ export function FullHudShell({
   const running = state.timer.running;
   const modeClass = getModeClass(locked, running);
   const layout = computeMorphLayout(morph, modeClass);
-  const m = computeHudMetrics(state, openTasks);
+  const m = computeHudMetrics(state);
 
   return (
     <div className={layout.stageClass}>
@@ -203,7 +204,7 @@ export function FullHudShell({
             running={running}
             locked={locked}
             ribbonClock={m.ribbonClock}
-            upNextCount={Math.max(0, openTasks.length - (m.activeTask ? 1 : 0))}
+            upNextCount={Math.max(0, openTasks.filter(t => t.id !== m.activeTask?.id).length)}
             progressPct={m.miniProgressPct}
             visible={layout.showCompactGeom}
             fromBottom={layout.isBottomCorner}

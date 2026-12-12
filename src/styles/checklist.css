@@ -560,3 +560,18 @@
 .task-row-item {
   cursor: pointer;
 }
+
+.project-select {
+  min-width: 0;
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.project-filter-strip .chip {
+  max-width: min(210px, 65%);
+  min-width: 0;
+}
+.project-filter-strip .tag-text {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}

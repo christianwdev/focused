@@ -38,7 +38,7 @@ export function QuickAddTaskBar({
   })();
 
   const safeAcIndex = acOptions.length > 0 ? Math.min(acIndex, acOptions.length - 1) : 0;
-  const effectivePendingTag = pendingTag || (selectedTag !== 'all' ? selectedTag : '');
+  const effectivePendingTag = pendingTag || selectedTag;
 
   const applyAutocompleteTag = (tagLabel: string) => {
     if (!hashMatch) return;
