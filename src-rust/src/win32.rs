@@ -30,7 +30,7 @@ use windows_sys::Win32::System::Registry::{
 };
 use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 use windows_sys::Win32::System::Threading::{
-    CreateMutexW, GetCurrentProcessId, OpenProcess, TerminateProcess, PROCESS_TERMINATE,
+    CreateMutexW, OpenProcess, TerminateProcess, PROCESS_TERMINATE,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
 use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
@@ -39,8 +39,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SetForegroundWindow,
     SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE,
     HTCAPTION, HWND_TOP, HWND_TOPMOST, LWA_ALPHA, SWP_ASYNCWINDOWPOS, SWP_HIDEWINDOW,
-    SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
-    SW_MINIMIZE, SW_RESTORE, SW_SHOW, WM_NCLBUTTONDOWN, WS_EX_LAYERED,
+    SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE,
+    SW_MINIMIZE, SW_RESTORE, WM_NCLBUTTONDOWN, WS_EX_LAYERED,
 };
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -98,38 +98,30 @@ pub fn atomic_replace_file(src: &Path, dst: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Ensures only one Focused instance runs on the active desktop.
-/// If an instance is already visible/reachable on this desktop, focuses it.
-/// If a stale/unreachable instance holds the mutex with no window on this desktop, replaces it cleanly.
+/// A second launch restores the existing window. During startup the mutex can
+/// exist before its window does, so never terminate a process by filename.
 pub fn acquire_single_instance_or_focus() -> bool {
     let name = to_wide("Local\\LockInNativeRustSingleInstance");
     // SAFETY: `name` is a valid null-terminated UTF-16 string. The OS automatically reclaims the
     // named mutex handle when the process exits, so leaking the handle for process lifetime is intentional.
     unsafe {
-        let _handle = CreateMutexW(std::ptr::null(), 1, name.as_ptr());
-        if GetLastError() == ERROR_ALREADY_EXISTS {
-            let title = to_wide("Focused");
-            let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
-            if !hwnd.is_null() {
-                ShowWindow(hwnd, SW_RESTORE);
-                ShowWindow(hwnd, SW_SHOW);
-                SetForegroundWindow(hwnd);
-                return false;
-            }
-            // No reachable Focused window on this desktop — clean up any stale instance.
-            let my_pid = GetCurrentProcessId();
-            for (pid, pname) in snapshot_processes() {
-                if pid != my_pid && (pname == "focused.exe" || pname == "lockin.exe") {
-                    let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
-                    if !h.is_null() {
-                        TerminateProcess(h, 0);
-                        CloseHandle(h);
-                    }
-                }
-            }
+        let handle = CreateMutexW(std::ptr::null(), 1, name.as_ptr());
+        if handle.is_null() {
+            crate::store::log_error("single_instance", &std::io::Error::last_os_error());
+            return false;
         }
+        if GetLastError() != ERROR_ALREADY_EXISTS {
+            return true;
+        }
+        CloseHandle(handle);
+        let title = to_wide("Focused");
+        let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
+        if !hwnd.is_null() {
+            ShowWindow(hwnd, SW_RESTORE);
+            SetForegroundWindow(hwnd);
+        }
+        false
     }
-    true
 }
 
 /// Ultra-fast native Win32 process snapshot (<0.5ms, zero process spawning).
@@ -430,45 +422,41 @@ pub fn show_popup_at(hwnd: HWND, x: i32, y: i32, physical_w: i32, physical_h: i3
     if hwnd.is_null() || physical_w <= 0 || physical_h <= 0 {
         return;
     }
-    let hwnd_raw = hwnd as usize;
-    std::thread::spawn(move || {
-        let z_order = if topmost { HWND_TOPMOST } else { HWND_TOP };
-        let flags = SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS;
-        // SAFETY: `SetWindowPos` with `SWP_ASYNCWINDOWPOS` is thread-safe across threads on
-        // Windows and validates the HWND internally.
-        unsafe {
-            SetWindowPos(
-                hwnd_raw as HWND,
-                z_order,
-                x,
-                y,
-                physical_w,
-                physical_h,
-                flags,
-            );
-        }
-    });
+    let z_order = if topmost { HWND_TOPMOST } else { HWND_TOP };
+    // SAFETY: The event loop owns this live popup. Apply show/hide in event order
+    // so a late worker cannot reopen it after the main window was hidden.
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            z_order,
+            x,
+            y,
+            physical_w,
+            physical_h,
+            SWP_NOACTIVATE | SWP_SHOWWINDOW,
+        );
+    }
 }
 
-/// Hides a window asynchronously without moving, resizing, or stealing focus.
-pub fn hide_window_async(hwnd: HWND) {
-    if hwnd.is_null() {
-        return;
+pub fn hide_popup(hwnd: HWND) {
+    let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW;
+    // SAFETY: The event loop owns this live drawer window.
+    unsafe {
+        SetWindowPos(hwnd, std::ptr::null_mut(), 0, 0, 0, 0, flags);
     }
-    let hwnd_raw = hwnd as usize;
-    std::thread::spawn(move || {
-        let flags = SWP_NOMOVE
-            | SWP_NOSIZE
-            | SWP_NOZORDER
-            | SWP_NOACTIVATE
-            | SWP_HIDEWINDOW
-            | SWP_ASYNCWINDOWPOS;
-        // SAFETY: `SetWindowPos` with `SWP_ASYNCWINDOWPOS` is thread-safe across threads on
-        // Windows and validates the HWND internally.
+}
+
+/// A second launch can call ShowWindow directly while Tao still considers the
+/// main window hidden. In that case set_visible(false) skips the native call.
+pub fn hide_to_tray(window: &tao::window::Window) {
+    use tao::platform::windows::WindowExtWindows;
+    window.set_visible(false);
+    if window.is_visible() {
+        // SAFETY: The borrowed Tao window owns this HWND for the entire call.
         unsafe {
-            SetWindowPos(hwnd_raw as HWND, std::ptr::null_mut(), 0, 0, 0, 0, flags);
+            ShowWindow(window.hwnd() as HWND, SW_HIDE);
         }
-    });
+    }
 }
 
 /// Performs a single non-blocking Win32 bounds update on a helper thread via `SWP_ASYNCWINDOWPOS`.
@@ -550,6 +538,23 @@ pub fn set_run_on_startup(enabled: bool) {
             }
             RegCloseKey(hkey);
         }
+    }
+}
+
+pub fn show_load_error(error: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
+    let title = to_wide("Focused could not load your data");
+    let message = to_wide(&format!(
+        "Focused left your data unchanged. Check file permissions or restore a valid backup, then reopen Focused.\n\n{error}"
+    ));
+    // SAFETY: Both buffers are null-terminated and live through the synchronous dialog.
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            message.as_ptr(),
+            title.as_ptr(),
+            MB_ICONERROR,
+        );
     }
 }
 
@@ -648,5 +653,48 @@ try {
                 )
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::window::toggle_visibility;
+    use tao::event_loop::EventLoopBuilder;
+    use tao::platform::windows::{EventLoopBuilderExtWindows, WindowExtWindows};
+    use tao::window::WindowBuilder;
+
+    #[test]
+    fn hide_after_external_restore_and_toggle_without_focus() {
+        let event_loop = EventLoopBuilder::new().with_any_thread(true).build();
+        let window = WindowBuilder::new()
+            .with_title("Focused visibility test")
+            .with_decorations(false)
+            .with_visible(false)
+            .build(&event_loop)
+            .unwrap();
+        let hwnd = window.hwnd() as HWND;
+        window.set_visible(true);
+        hide_to_tray(&window);
+        assert!(!window.is_visible());
+        // SAFETY: Simulate the second process restoring this test's live HWND.
+        unsafe {
+            ShowWindow(hwnd, SW_RESTORE);
+        }
+        assert!(window.is_visible());
+        hide_to_tray(&window);
+        assert!(!window.is_visible(), "hide after relaunch");
+        toggle_visibility(&window);
+        assert!(window.is_visible());
+        window.set_minimized(true);
+        assert!(window.is_minimized());
+        toggle_visibility(&window);
+        assert!(!window.is_minimized());
+        let _other = WindowBuilder::new().build(&event_loop).unwrap();
+        toggle_visibility(&window);
+        assert!(
+            !window.is_visible(),
+            "toggle while another window has focus"
+        );
     }
 }

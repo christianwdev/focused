@@ -27,11 +27,12 @@ const INIT_SCRIPT: &str = r#"
   const placementListeners = new Set();
   const drawerStateListeners = new Set();
 
-  window.__lockinResolve = function (id, payload) {
+  window.__lockinResolve = function (id, payload, error) {
     const entry = pending.get(id);
     if (!entry) return;
     pending.delete(id);
-    entry.resolve(payload);
+    if (error) entry.reject(new Error(error));
+    else entry.resolve(payload);
   };
 
   window.__lockinPushState = function (state) {
@@ -53,10 +54,16 @@ const INIT_SCRIPT: &str = r#"
   };
 
   function call(method, args) {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const id = nextId++;
-      pending.set(id, { resolve });
-      window.ipc.postMessage(JSON.stringify({ id, method, args: args ?? {} }));
+      const message = JSON.stringify({ id, method, args: args ?? {} });
+      pending.set(id, { resolve, reject });
+      try {
+        window.ipc.postMessage(message);
+      } catch (error) {
+        pending.delete(id);
+        reject(error);
+      }
     });
   }
 
@@ -128,11 +135,14 @@ const INIT_SCRIPT: &str = r#"
 fn build_webview_with_url(
     window: &Window,
     proxy: EventLoopProxy<UserEvent>,
-    url: &str,
+    url: &'static str,
     from_drawer: bool,
 ) -> WebView {
     WebViewBuilder::new()
         .with_transparent(true)
+        // Only the bundled document may use this WebView's native bridge.
+        .with_navigation_handler(move |target| target == url)
+        .with_new_window_req_handler(|_| false)
         .with_initialization_script(INIT_SCRIPT)
         .with_custom_protocol("focused".into(), move |_id, request| {
             let path = request.uri().path().trim_start_matches('/');
@@ -224,6 +234,15 @@ pub fn handle_ipc_message(raw: &str, ctx: &mut ShellContext<'_>) {
         Ok(env) => env,
         Err(err) => {
             store::log_error("ipc:deserialize", &err);
+            // A valid request ID can still accompany invalid arguments, for
+            // example an incompatible cloud snapshot. Release the caller.
+            if let Ok(request) = serde_json::from_str::<Value>(raw) {
+                if let Some(id) = request["id"].as_u64().filter(|id| *id != 0) {
+                    let _ = ctx.caller_webview.evaluate_script(&format!(
+                        "window.__lockinResolve?.({id}, null, 'Focused rejected invalid request data.');"
+                    ));
+                }
+            }
             return;
         }
     };
@@ -415,7 +434,7 @@ fn execute_side_effects(state: &AppState, effects: Vec<SideEffect>, ctx: &mut Sh
                 let dir = ctx.geometry.current_mini_direction(ctx.window, ctx.hwnd);
                 push_mini_drawer_state(ctx.webview, false, dir);
                 push_mini_drawer_state(ctx.drawer_webview, false, dir);
-                ctx.window.set_visible(false);
+                win32::hide_to_tray(ctx.window);
             }
             SideEffect::OpenDataFolder => {
                 win32::open_data_folder(&store::data_file_path());

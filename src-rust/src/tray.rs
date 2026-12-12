@@ -258,6 +258,7 @@ fn build_tray(proxy: EventLoopProxy<UserEvent>, locked: bool) -> Option<TrayIcon
     let tray = TrayIconBuilder::new()
         .with_id("focused-native-tray")
         .with_menu(Box::new(menu))
+        .with_menu_on_left_click(false)
         .with_tooltip("Focused")
         .with_icon(icon)
         .build()

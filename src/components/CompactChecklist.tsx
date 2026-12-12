@@ -4,6 +4,7 @@ import { useFocused } from '../context/FocusedContext';
 import { getTodayKey } from '../utils/format';
 import { getModeClass } from '../utils/tasks';
 import { MiniHeroBar } from './compact/MiniHeroBar';
+import { usePendingEdits } from '../hooks/usePendingEdits';
 
 const COMPLETE_ANIMATION_MS = 500;
 const DEFAULT_MINI_HEIGHT_PX = 56;
@@ -22,16 +23,8 @@ export function CompactChecklist() {
   } = useFocused();
 
   const [completingIds, setCompletingIds] = useState<Record<string, boolean>>({});
-  const timersRef = useRef<Record<string, number>>({});
+  const edits = usePendingEdits();
   const cardRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const timers = timersRef.current;
-
-    return () => {
-      Object.values(timers).forEach(t => window.clearTimeout(t));
-    };
-  }, []);
 
   const activeTask = openTasks.find(t => t.id === state.timer.activeTaskId) ?? openTasks[0] ?? null;
   const upNextTasks = activeTask ? openTasks.filter(t => t.id !== activeTask.id) : [];
@@ -49,9 +42,7 @@ export function CompactChecklist() {
 
     setCompletingIds(prev => ({ ...prev, [task.id]: true }));
 
-    timersRef.current[task.id] = window.setTimeout(() => {
-      delete timersRef.current[task.id];
-
+    edits.schedule(task.id, COMPLETE_ANIMATION_MS, () => {
       actions
         .updateTask(task.id, { completed: true })
         .catch(console.error)
@@ -63,7 +54,7 @@ export function CompactChecklist() {
             return next;
           });
         });
-    }, COMPLETE_ANIMATION_MS);
+    });
   };
 
   const todayWorked = state.dailyStats[getTodayKey()]?.workedSeconds ?? 0;

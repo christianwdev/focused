@@ -138,7 +138,14 @@ export function useCloudSync({ state, onStateApplied, onInfoToast }: UseCloudSyn
       setSyncError(null);
 
       try {
-        const outcome = await executeSyncCycle(cfg, curState, forcePush, persistSyncConfig);
+        // A failed or busy push leaves edits pending. Never mark them synced
+        // just because a later poll or focus pull found no newer revision.
+        const shouldPush =
+          forcePush ||
+          (!options?.overrideConfig &&
+            stateSyncFingerprint(curState) !== lastSyncedFingerprintRef.current);
+
+        const outcome = await executeSyncCycle(cfg, curState, shouldPush, persistSyncConfig);
 
         if (outcome.fingerprintedState) {
           lastSyncedFingerprintRef.current = stateSyncFingerprint(outcome.fingerprintedState);
@@ -148,6 +155,9 @@ export function useCloudSync({ state, onStateApplied, onInfoToast }: UseCloudSyn
         if (outcome.appliedState) onStateApplied(outcome.appliedState);
         setSyncStatus(outcome.status);
         setSyncError(outcome.error);
+      } catch (error) {
+        setSyncStatus('error');
+        setSyncError(error instanceof Error ? error.message : 'Could not apply synced data.');
       } finally {
         syncInFlightRef.current = false;
       }
@@ -181,6 +191,8 @@ export function useCloudSync({ state, onStateApplied, onInfoToast }: UseCloudSyn
 
     pushDebounceRef.current = window.setTimeout(() => {
       pushDebounceRef.current = null;
+
+      if (currentFingerprint === lastSyncedFingerprintRef.current) return;
       runSyncCycle(true, { silent: true }).catch(console.error);
     }, PUSH_DEBOUNCE_MS);
 

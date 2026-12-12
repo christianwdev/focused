@@ -517,6 +517,10 @@ fn handle_start_lockdown(
     args: StartLockdownArgs,
     now: DateTime<Utc>,
 ) -> DispatchResult {
+    // A duplicate or stale start request must not shorten or downgrade a strict session.
+    if is_strict_lock(state) {
+        return DispatchResult::state_response(state, Vec::new());
+    }
     let mins = args
         .duration_minutes
         .clamp(MIN_LOCKDOWN_MINUTES, MAX_LOCKDOWN_MINUTES);
@@ -585,17 +589,24 @@ fn handle_apply_sync(
     args: ApplySyncedStateArgs,
     today: &str,
 ) -> DispatchResult {
-    let remote = args.state;
+    // Reset yesterday's recurring tasks and app usage against the snapshot's
+    // own date, even if this device has already rolled over.
+    let mut remote = args.state;
+    ensure_today_rollover(&mut remote, today);
+    ensure_today_rollover(state, today);
+    let strict = is_strict_lock(state);
     state.tasks = remote.tasks;
     state.sessions = remote.sessions;
     state.sessions.truncate(MAX_SESSIONS);
     state.daily_stats = remote.daily_stats;
-    state.guarded_apps = remote.guarded_apps;
-    sanitize_guarded_apps(&mut state.guarded_apps);
-    for app in &mut state.guarded_apps {
-        app.is_running_now = false;
+    if !strict {
+        state.guarded_apps = remote.guarded_apps;
+        sanitize_guarded_apps(&mut state.guarded_apps);
+        for app in &mut state.guarded_apps {
+            app.is_running_now = false;
+        }
+        state.guarded_sites = remote.guarded_sites;
     }
-    state.guarded_sites = remote.guarded_sites;
     state.settings.daily_goal_minutes = remote
         .settings
         .daily_goal_minutes
@@ -608,14 +619,15 @@ fn handle_apply_sync(
             .filter(|id| state.tasks.iter().any(|t| &t.id == id && !t.completed));
         state.timer.mode = remote.timer.mode;
         state.timer.target_seconds = remote.timer.target_seconds.max(60);
-        state.timer.auto_lock_guard = remote.timer.auto_lock_guard;
+        if !strict || remote.timer.auto_lock_guard {
+            state.timer.auto_lock_guard = remote.timer.auto_lock_guard;
+        }
     } else if let Some(ref active_id) = state.timer.active_task_id {
         if !state.tasks.iter().any(|t| &t.id == active_id) {
             state.timer.active_task_id = None;
         }
     }
 
-    ensure_today_rollover(state, today);
     DispatchResult::state_response(state, vec![SideEffect::SaveState, SideEffect::SyncTray])
 }
 

@@ -15,6 +15,8 @@ mod tray;
 mod win32;
 #[cfg(windows)]
 mod window;
+#[cfg(all(windows, test))]
+mod window_smoke;
 
 #[cfg(windows)]
 use bridge::{
@@ -90,7 +92,15 @@ fn main() {
         return;
     }
 
-    let state = Arc::new(Mutex::new(store::load_state()));
+    let initial = match store::load_state() {
+        Ok(state) => state,
+        Err(err) => {
+            store::log_error("load_state", &err);
+            win32::show_load_error(&err);
+            return;
+        }
+    };
+    let state = Arc::new(Mutex::new(initial));
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
@@ -110,7 +120,7 @@ fn main() {
     let webview = build_webview(&window, proxy.clone());
 
     let (drawer_window, drawer_hwnd) =
-        build_mini_drawer_window(&event_loop, init_top, init_opacity);
+        build_mini_drawer_window(&window, &event_loop, init_top, init_opacity);
     let drawer_webview = build_mini_drawer_webview(&drawer_window, proxy.clone());
 
     window.set_visible(true);
@@ -139,17 +149,12 @@ fn main() {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
+                geometry.hide_mini_drawer_now(drawer_hwnd);
+                let dir = geometry.current_mini_direction(&window, hwnd);
+                push_mini_drawer_state(&webview, false, dir);
+                push_mini_drawer_state(&drawer_webview, false, dir);
                 if window_id == main_window_id {
-                    geometry.hide_mini_drawer_now(drawer_hwnd);
-                    let dir = geometry.current_mini_direction(&window, hwnd);
-                    push_mini_drawer_state(&webview, false, dir);
-                    push_mini_drawer_state(&drawer_webview, false, dir);
-                    window.set_visible(false);
-                } else {
-                    geometry.hide_mini_drawer_now(drawer_hwnd);
-                    let dir = geometry.current_mini_direction(&window, hwnd);
-                    push_mini_drawer_state(&webview, false, dir);
-                    push_mini_drawer_state(&drawer_webview, false, dir);
+                    win32::hide_to_tray(&window);
                 }
             }
 
