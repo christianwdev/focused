@@ -46,6 +46,31 @@
     mouse('mouseReleased', at);
     await wait(selector, () => clicked);
   }
+  async function checkProjectTools() {
+    const search = 'button[aria-label="Search projects"]';
+    const create = 'button[aria-label="New project"]';
+    const field = 'input[aria-label="Search projects"]';
+    const project = 'input[aria-label="New project"]';
+    const toolbar = await wait('.project-tools');
+    assert(!toolbar.querySelector('input') && Math.abs(point(find(search)).y-point(find('.project-tools h1')).y)<2,'Projects toolbar should use one row');
+    await click(search);
+    await wait(field,el=>document.activeElement===el);
+    await setField(field,'missing project 42');
+    await wait('.library-empty');
+    const input = await setField(field,'inbox');
+    await wait('.folder-card',el=>el.textContent.includes('Inbox'));
+    input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    await wait(search,el=>document.activeElement===el);
+    await click(create);
+    await wait(project,el=>document.activeElement===el);
+    await setField(project,'  INBOX ');
+    await wait('.project-tools [role=status]');
+    assert(find('.project-field [type=submit]').disabled,'Duplicate project creation enabled');
+    await click('[aria-label="Cancel creation"]');
+    await wait(create,el=>document.activeElement===el);
+    await click(create);
+    await wait(project,el=>el.value==='');
+  }
   async function checkTagToggle(selector) {
     await mouseClick(selector);
     await wait('.picker-input');
@@ -244,10 +269,8 @@
     await wait('.editor-notes-pad');
     await click('.editor-footer-actions .btn-primary');
     await click('.workspace-nav button:first-child');
-    await setField('[aria-label="Search projects"]','inbox');
-    await wait('.folder-card');
-    await setField('[aria-label="Search projects"]','');
-    await submit('[aria-label="New project"]', 'Launch');
+    await checkProjectTools();
+    await submit('input[aria-label="New project"]', 'Launch');
     await wait('.board h1',el=>el.textContent==='Launch');
     assert(!find('.board-new [role=status]'),'Empty list name cannot be a duplicate');
     await submit('[aria-label="New list"]', 'In review');
@@ -316,7 +339,8 @@
     await click('.project-select');
     await click('.project-links [aria-label="Projects"]');
     const studioName = 'Studio tasks and research';
-    await submit('[aria-label="New project"]',studioName);
+    await checkProjectTools();
+    await submit('input[aria-label="New project"]',studioName);
     const studioLabel = await wait('.project-select .tag-text',el=>el.textContent===studioName);
     const studio = find('.project-select').value;
     assert(studioLabel.scrollHeight<=studioLabel.clientHeight && find('.nav-bar').scrollWidth<=find('.nav-bar').clientWidth+1,'Long project name broke navigation');

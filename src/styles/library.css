@@ -48,14 +48,77 @@
   font-family: var(--font-display);
   letter-spacing: -0.045em;
 }
-.library-tools .board-add {
-  width: 230px;
-  position: relative;
+.project-tools {
+  gap: 8px;
+  flex-wrap: nowrap;
 }
-.library-tools .board-add span {
-  position: absolute;
-  top: calc(100% + 3px);
+.project-tools h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.project-tools h1 span {
+  background: var(--surface-active);
+  border-radius: 20px;
+  padding: 3px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+.project-tools > button {
+  height: 36px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.project-tools .icon-btn {
+  width: 36px;
+  color: var(--text-secondary);
+}
+.project-tools .icon-btn:hover {
+  color: var(--text);
+}
+.project-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  max-width: 420px;
+  height: 36px;
+  padding: 0 3px 0 11px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text-secondary);
+}
+.project-field:focus-within {
+  border-color: var(--mint-border);
+}
+.project-field input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  border: none;
+  outline: none;
+  padding: 0 4px;
+}
+.project-field button {
+  height: 28px;
+}
+.project-field .icon-btn {
+  width: 28px;
+}
+.project-tools:has([role='status']) {
+  flex-wrap: wrap;
+}
+.project-tools [role='status'] {
+  flex-basis: 100%;
+  text-align: right;
   color: var(--crimson-bright);
+  font-size: 12px;
 }
 .library-search {
   border-radius: 10px;
@@ -75,14 +138,6 @@
   color: var(--text);
   width: 175px;
   font-size: 13px;
-}
-.library-tools .board-add :is(button, input) {
-  height: 36px;
-  background: var(--surface);
-}
-.library-tools .board-add button:enabled {
-  color: var(--mint);
-  background: var(--mint-soft);
 }
 .library-grid {
   display: grid;

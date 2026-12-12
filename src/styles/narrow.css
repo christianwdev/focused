@@ -234,11 +234,11 @@
   min-width: 0;
   flex: 1;
 }
-.narrow-workspace .library-tools .board-add {
-  width: 100%;
+.narrow-workspace .project-tools:has(.project-field) h1 {
+  display: none;
 }
-.narrow-workspace .library-tools .board-add span {
-  position: static;
+.narrow-workspace .project-field {
+  max-width: none;
 }
 .narrow-workspace .library-grid {
   gap: 10px;

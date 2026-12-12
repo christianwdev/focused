@@ -139,17 +139,11 @@ export function ProjectBoard({ settingsOpen, page, setPage, checklist }: Workspa
             await actions.editProject({ op: 'select', id: p.id });
             setPage('board');
           }}
-        >
-          <NewItem
-            label="New project"
-            maxLength={64}
-            existing={state.projects.map(p => p.name)}
-            onAdd={async name => {
-              await actions.editProject({ op: 'create', name });
-              setPage('board');
-            }}
-          />
-        </ProjectLibrary>
+          onCreate={async name => {
+            await actions.editProject({ op: 'create', name });
+            setPage('board');
+          }}
+        />
       )}
       {task && owner && (
         <div className="overlay-backdrop" role="presentation" onClick={() => setEditing(null)}>

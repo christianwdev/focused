@@ -1,7 +1,17 @@
-import { useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { useProjectMenu, useTaskMenu } from './WorkspaceActions';
-import { Ellipsis, ArrowUpRight, FileText, Folder, Inbox, Search } from 'lucide-react';
+import {
+  Ellipsis,
+  ArrowUpRight,
+  FileText,
+  Folder,
+  FolderPlus,
+  Inbox,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react';
 import type { Project } from '../../shared/types';
 import { useFocused } from '../context/FocusedContext';
 import { noteExcerpt, parseTaskNotes } from '../utils/taskNotes';
@@ -131,14 +141,132 @@ interface LibraryProps {
   notes: boolean;
   onOpen: (project: Project) => void;
   onEdit: (id: string) => void;
-  children: ReactNode;
+  onCreate: (name: string) => Promise<void>;
 }
 
-export function ProjectLibrary({ notes, onOpen, onEdit, children }: LibraryProps) {
+type ToolbarMode = 'search' | 'create';
+
+function ProjectTools({
+  search,
+  onSearch,
+  onCreate,
+}: {
+  search: string;
+  onSearch: (value: string) => void;
+  onCreate: LibraryProps['onCreate'];
+}) {
+  const { state } = useFocused();
+  const [mode, setMode] = useState<ToolbarMode | null>(null);
+  const [draft, setDraft] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const createButton = useRef<HTMLButtonElement>(null);
+  const previous = useRef<ToolbarMode | null>(null);
+  const creating = mode === 'create';
+  const name = draft.trim();
+
+  const duplicate =
+    creating &&
+    name.length > 0 &&
+    state.projects.some(p => p.name.toLowerCase() === name.toLowerCase());
+
+  const Icon = creating ? FolderPlus : Search;
+
+  const cancel = () => {
+    setMode(null);
+    setDraft('');
+    onSearch('');
+  };
+
+  useLayoutEffect(() => {
+    if (mode) input.current?.focus();
+    else if (previous.current) {
+      const trigger = previous.current === 'search' ? searchButton : createButton;
+      trigger.current?.focus();
+    }
+
+    previous.current = mode;
+  }, [mode]);
+
+  return (
+    <div className="library-tools project-tools">
+      <h1>
+        Projects <span>{state.projects.length}</span>
+      </h1>
+      {mode ? (
+        <form
+          className="project-field"
+          onSubmit={async e => {
+            e.preventDefault();
+
+            if (creating && name && !duplicate) await onCreate(name);
+          }}
+          onKeyDown={e => {
+            if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+              e.stopPropagation();
+              e.preventDefault();
+              cancel();
+            }
+          }}
+        >
+          <Icon size={16} />
+          <input
+            ref={input}
+            aria-label={creating ? 'New project' : 'Search projects'}
+            placeholder={creating ? 'Project name' : 'Search projects'}
+            maxLength={creating ? 64 : undefined}
+            aria-invalid={duplicate}
+            value={creating ? draft : search}
+            onChange={e => (creating ? setDraft(e.target.value) : onSearch(e.target.value))}
+          />
+          {creating && (
+            <button className="btn btn-primary" type="submit" disabled={!name || duplicate}>
+              Create
+            </button>
+          )}
+          <button
+            className="icon-btn"
+            aria-label={creating ? 'Cancel creation' : 'Close search'}
+            title="Cancel (Esc)"
+            type="button"
+            onClick={cancel}
+          >
+            <X size={16} />
+          </button>
+        </form>
+      ) : (
+        <>
+          <button
+            ref={searchButton}
+            type="button"
+            className="icon-btn"
+            aria-label="Search projects"
+            title="Search projects"
+            onClick={() => setMode('search')}
+          >
+            <Search size={17} />
+          </button>
+          <button
+            ref={createButton}
+            aria-label="New project"
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setMode('create')}
+          >
+            <Plus size={15} />
+            New project
+          </button>
+        </>
+      )}
+      {duplicate && <span role="status">Name already in use</span>}
+    </div>
+  );
+}
+
+export function ProjectLibrary({ notes, onOpen, onEdit, onCreate }: LibraryProps) {
   const { state } = useFocused();
   const [search, setSearch] = useState('');
   const query = search.trim().toLowerCase();
-  const label = notes ? 'Search notes' : 'Search projects';
 
   const projects = state.projects
     .map((project, index) => ({ project, index }))
@@ -146,20 +274,23 @@ export function ProjectLibrary({ notes, onOpen, onEdit, children }: LibraryProps
 
   return (
     <div className="project-library">
-      <div className="library-tools">
-        <h1>{notes ? 'Notes' : 'Projects'}</h1>
-        <label className="library-search">
-          <Search size={15} />
-          <input
-            type="search"
-            aria-label={label}
-            placeholder={label}
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-        </label>
-        {!notes && children}
-      </div>
+      {notes ? (
+        <div className="library-tools">
+          <h1>Notes</h1>
+          <label className="library-search">
+            <Search size={15} />
+            <input
+              type="search"
+              aria-label="Search notes"
+              placeholder="Search notes"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+          </label>
+        </div>
+      ) : (
+        <ProjectTools search={search} onSearch={setSearch} onCreate={onCreate} />
+      )}
       {notes ? (
         <NoteCards query={query} onEdit={onEdit} />
       ) : (
