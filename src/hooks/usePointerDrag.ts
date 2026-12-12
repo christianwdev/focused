@@ -174,7 +174,9 @@ export function usePointerDrag({
 
     if (
       e.target instanceof Element &&
-      e.target.closest('button, input, textarea, select, .inline-substeps-tree')
+      e.target.closest(
+        'button:not([data-drag-title]), input, textarea, select, .inline-substeps-tree',
+      )
     ) {
       return;
     }
@@ -184,7 +186,8 @@ export function usePointerDrag({
     if (!rowEl) return;
 
     if (e.nativeEvent.isTrusted) {
-      e.currentTarget.setPointerCapture(e.pointerId);
+      const title = e.target instanceof Element ? e.target.closest('[data-drag-title]') : null;
+      (title ?? e.currentTarget).setPointerCapture(e.pointerId);
     }
 
     const rect = rowEl.getBoundingClientRect();

@@ -518,6 +518,8 @@
 }
 
 .mini-queue-title {
+  cursor: grab;
+  touch-action: none;
   flex: 1;
   min-width: 0;
   text-align: left;
@@ -591,6 +593,8 @@
 }
 
 .mini-grip {
+  opacity: 0;
+  margin: -4px -4px -4px -7px;
   display: grid;
   place-items: center;
   width: 22px;
@@ -600,6 +604,14 @@
   color: var(--text-secondary);
 }
 
+.mini-queue-row:is(:hover, :focus-within, [data-dragging='true']) .mini-grip {
+  opacity: 1;
+}
+@media (hover: none) {
+  .mini-grip {
+    opacity: 1;
+  }
+}
 .mini-grip:hover {
   color: var(--text);
 }
