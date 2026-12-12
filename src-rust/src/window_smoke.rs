@@ -37,6 +37,7 @@ fn desktop_workflows() {
     let drawer_webview = build_mini_drawer_webview(&drawer_window, proxy.clone());
     let mut tray_ctrl = TrayController::new();
     let mut geometry = WindowGeometry::new();
+    let mut updating = false;
     // A second instance restores the main HWND directly. Tao's visibility
     // cache is still false when the user next clicks the pin.
     // SAFETY: This is the test's own live main window.
@@ -167,6 +168,7 @@ fn desktop_workflows() {
             other => panic!("unexpected smoke test command {other:?}"),
         }
         let mut ctx = ShellContext {
+            updating: &mut updating,
             agent_api: &mut agent_api,
             state: &state,
             window: &window,

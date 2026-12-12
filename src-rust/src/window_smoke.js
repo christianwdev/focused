@@ -457,6 +457,24 @@
     assert(getComputedStyle(find('.guard-add-input')).outlineStyle==='none','Guard field has duplicate rings');
     await click('[title="Settings"]');
     await wait('.prefs-panel [aria-label="Toggle Pin Always on Top"][aria-pressed=true]');
+    // Simulate an update without downloading or installing anything in the UI test.
+    const originalFetch = window.fetch;
+    const originalUpdate = window.lockin.installUpdate;
+    let updateTag;
+    window.fetch = async () => Response.json({
+      tag_name:'v99.0.0', assets:[{name:'FocusedSetup.exe',state:'uploaded'}],
+    });
+    window.lockin.installUpdate = async version => {
+      updateTag = version;
+      return {error:'Test update cancelled.'};
+    };
+    await click('.update-row button');
+    await wait('.update-row button', el => el.textContent === 'Update & restart');
+    await click('.update-row button:enabled');
+    await wait('.update-row [role=status]', el => el.textContent === 'Test update cancelled.');
+    assert(updateTag === 'v99.0.0', 'Wrong update version');
+    window.fetch = originalFetch;
+    window.lockin.installUpdate = originalUpdate;
     const apiToggle = '[aria-label="Local task API"]:enabled';
     const apiKey = '[aria-label="API key"]';
     await click(apiToggle + '[aria-pressed=false]');

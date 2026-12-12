@@ -14,6 +14,8 @@ mod store;
 #[cfg(windows)]
 mod tray;
 #[cfg(windows)]
+mod updater;
+#[cfg(windows)]
 mod win32;
 #[cfg(windows)]
 mod window;
@@ -63,6 +65,10 @@ pub enum UserEvent {
         raw: String,
     },
     AgentWrite(Box<agent_api::workspace::Pending>),
+    UpdatePrepared {
+        req_id: u64,
+        result: Result<std::process::ChildStdin, &'static str>,
+    },
     HideMiniDrawer(u64),
     TimerTick,
     GuardTick,
@@ -141,6 +147,7 @@ fn main() {
     let mut guard_cooldowns = GuardCooldowns::new();
     let mut guard_executor = Win32GuardExecutor;
     let mut geometry = WindowGeometry::new();
+    let mut updating = false;
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
@@ -352,6 +359,19 @@ fn main() {
                 }
             }
 
+            Event::UserEvent(UserEvent::UpdatePrepared { req_id, result }) => {
+                updating = false;
+                let state = lock_state(&state);
+                let approval = result.and_then(|pipe| {
+                    updater::approve(pipe, &state, &agent_api, store::try_save_state)
+                });
+                if let Err(error) = approval {
+                    resolve_ipc(&webview, req_id, &json!({ "error": error }));
+                } else {
+                    geometry.hide_mini_drawer_now(drawer_hwnd);
+                    *control_flow = ControlFlow::Exit;
+                }
+            }
             Event::UserEvent(UserEvent::AgentWrite(pending)) => {
                 agent_api.apply(*pending, &state, store::try_save_state, |s| {
                     tray_ctrl.update(s);
@@ -368,6 +388,7 @@ fn main() {
                     &webview
                 };
                 let mut ctx = ShellContext {
+                    updating: &mut updating,
                     agent_api: &mut agent_api,
                     state: &state,
                     window: &window,

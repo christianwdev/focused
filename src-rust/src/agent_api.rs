@@ -121,6 +121,12 @@ impl AgentApi {
         result
     }
 
+    pub fn is_running(&self) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| !session.worker.is_finished())
+    }
+
     fn shutdown(&mut self) {
         if let Some(session) = self.session.take() {
             let _ = session.stop.send(());

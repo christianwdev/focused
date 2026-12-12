@@ -84,7 +84,7 @@ fn parse_ipc_command(method: &str, args: Value) -> Result<IpcCommand, String> {
         "window:hide-to-tray" => Ok(IpcCommand::WindowHideToTray),
         "window:drag" => Ok(IpcCommand::WindowDrag),
         "app:quit" => Ok(IpcCommand::AppQuit(decode_args(method, args)?)),
-        "app:download-update" => Ok(IpcCommand::DownloadUpdate),
+        "app:install-update" => Ok(IpcCommand::InstallUpdate(decode_args(method, args)?)),
         "app:open-data-folder" => Ok(IpcCommand::AppOpenDataFolder),
         "agent-api:editing" => Ok(IpcCommand::AgentEditing(decode_args(method, args)?)),
         "agent-api:control" => Ok(IpcCommand::AgentApi(decode_args(method, args)?)),
@@ -340,6 +340,12 @@ pub struct QuitAppArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InstallUpdateArgs {
+    pub version: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SetSyncConfigArgs {
     pub config: SyncConfig,
@@ -397,7 +403,7 @@ pub enum IpcCommand {
 
     AppQuit(QuitAppArgs),
     AppOpenDataFolder,
-    DownloadUpdate,
+    InstallUpdate(InstallUpdateArgs),
 
     AgentApi(AgentApiAction),
     AgentEditing(IdArg),

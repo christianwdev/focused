@@ -481,6 +481,19 @@
   border-bottom: none;
 }
 
+.update-row {
+  flex-wrap: wrap;
+}
+
+.update-row > div {
+  flex: 1 1 150px;
+}
+
+.update-row button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .prefs-row-stack {
   flex-direction: column;
   align-items: stretch;
