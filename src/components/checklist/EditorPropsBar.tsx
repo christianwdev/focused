@@ -8,7 +8,7 @@ interface EditorPropsBarProps {
   task: TaskItem;
   getTagColor: (tag: string) => string;
   isRunningThis: boolean;
-  onToggleTagPicker: (rect: DOMRect) => void;
+  onToggleTagPicker: (trigger: HTMLButtonElement) => void;
   onUpdate: (patch: TaskPatch) => Promise<void>;
   onFocus: () => Promise<void>;
   onPause: () => Promise<void>;
@@ -33,7 +33,7 @@ export function EditorPropsBar({
         <button
           type="button"
           className={`editor-prop-chip ${task.tag ? 'has-val' : ''}`}
-          onClick={e => onToggleTagPicker(e.currentTarget.getBoundingClientRect())}
+          onClick={e => onToggleTagPicker(e.currentTarget)}
         >
           {task.tag ? (
             <>

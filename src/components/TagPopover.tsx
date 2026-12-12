@@ -1,8 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Tag } from 'lucide-react';
 
+export interface TagAnchor {
+  trigger: HTMLButtonElement;
+  rect: DOMRect;
+}
+
+export function getTagAnchor(trigger: HTMLButtonElement): TagAnchor {
+  return { trigger, rect: trigger.getBoundingClientRect() };
+}
+
 interface TagPopoverProps {
-  anchorRect: DOMRect;
+  anchor: TagAnchor;
   currentTag: string;
   allTags: string[];
   getTagColor: (tag: string) => string;
@@ -11,7 +20,7 @@ interface TagPopoverProps {
 }
 
 export function TagPopover({
-  anchorRect,
+  anchor: { trigger, rect: anchorRect },
   currentTag,
   allTags,
   getTagColor,
@@ -47,7 +56,10 @@ export function TagPopover({
 
   useEffect(() => {
     const onMouseDown = (e: MouseEvent) => {
-      if (popRef.current && e.target instanceof Node && !popRef.current.contains(e.target)) {
+      // The trigger's click toggles the picker. Closing on its mousedown would reopen it.
+      if (!(e.target instanceof Node) || trigger.contains(e.target)) return;
+
+      if (popRef.current && !popRef.current.contains(e.target)) {
         onClose();
       }
     };
@@ -67,7 +79,7 @@ export function TagPopover({
       window.removeEventListener('mousedown', onMouseDown, true);
       window.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [onClose]);
+  }, [onClose, trigger]);
 
   useEffect(() => {
     popRef.current?.querySelector('.picker-option.selected')?.scrollIntoView({ block: 'nearest' });
