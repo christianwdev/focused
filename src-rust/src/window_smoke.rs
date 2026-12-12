@@ -72,6 +72,9 @@ fn desktop_workflows() {
             }
             IpcCommand::StateGet
             | IpcCommand::AgentApi(_)
+            | IpcCommand::TasksAdd(_)
+            | IpcCommand::WindowBoard(_)
+            | IpcCommand::Project(_)
             | IpcCommand::WindowGetMiniPlacement
             | IpcCommand::WindowSetMiniExpanded(_)
             | IpcCommand::TasksUpdate(_)
@@ -123,9 +126,19 @@ fn desktop_workflows() {
         if focusing {
             assert!(from_drawer);
             let s = lock_state(&state);
-            assert_eq!(s.tasks[0].repeat_days, 31);
-            assert!(s.tasks[0].pinned);
-            assert_eq!(s.tasks[1].id, expected_focus);
+            assert!(s.selected_project_id.is_empty());
+            let inbox: Vec<_> = s.tasks.iter().filter(|t| t.project_id.is_empty()).collect();
+            assert_eq!(inbox[0].repeat_days, 31);
+            assert!(inbox[0].pinned);
+            assert!(inbox[0].notes.contains("[ ] Check the board"));
+            assert_eq!(inbox[1].id, expected_focus);
+            assert_eq!(
+                s.tasks
+                    .iter()
+                    .filter(|t| !t.project_id.is_empty() && t.tag == "In review")
+                    .count(),
+                2
+            );
             assert_eq!(s.timer.active_task_id.as_ref(), Some(&expected_focus));
             assert!(s.timer.running);
         }

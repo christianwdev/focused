@@ -1144,3 +1144,50 @@ fn project_folders_round_trip_and_legacy_tasks_land_in_inbox() {
     );
     assert_eq!(loaded.selected_project_id, project);
 }
+
+#[test]
+fn switching_projects_preserves_a_live_session_and_its_time() {
+    use focused::domain::ipc::ProjectEdit;
+    let today = "2026-06-15";
+    let now = Utc.with_ymd_and_hms(2026, 6, 15, 12, 0, 0).unwrap();
+    let mut state = default_state(now, today);
+    let owner = state.tasks[0].id.clone();
+    dispatch_domain_command(
+        &mut state,
+        IpcCommand::TimerStart(StartTimerArgs::default()),
+        now,
+        today,
+    );
+    tick_timer(&mut state, now + Duration::seconds(10), today);
+    let timer = state.timer.clone();
+    dispatch_domain_command(
+        &mut state,
+        IpcCommand::Project(ProjectEdit::Create {
+            name: "Another project".into(),
+        }),
+        now,
+        today,
+    );
+    dispatch_domain_command(
+        &mut state,
+        IpcCommand::TasksAdd(AddTaskArgs {
+            title: "Other work".into(),
+            ..Default::default()
+        }),
+        now,
+        today,
+    );
+    assert_eq!(state.timer, timer);
+    assert_eq!(state.timer.active_task_id.as_ref(), Some(&owner));
+    assert_eq!(state.tasks[0].total_seconds, 0);
+    assert!(state.sessions.is_empty());
+}
+
+#[test]
+fn daily_reset_leaves_markdown_code_blocks_untouched() {
+    let notes = "~~~md\n[x] example\n~~~\n[x] actual";
+    assert_eq!(
+        focused::domain::state::reset_daily_task_notes(notes),
+        "~~~md\n[x] example\n~~~\n[ ] actual"
+    );
+}
