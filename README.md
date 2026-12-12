@@ -14,7 +14,7 @@ Lightweight native Windows desktop app for always-on-top task checklists, focus 
 
 In **Tasks**, use the project picker to switch checklists. **Projects** opens your folders and lets you create a project. In either window size, **Notes** searches task titles, notes, tags and project names. Opening a note keeps your current project selected.
 
-Choose **+ List** to add a list and select it for new tasks. The filter chips match the board columns, including **Unsorted**. Maximize or widen the window to see the board. Drag by a card’s title or grip to move it between columns or reorder it within a priority group. You can also open the colored tag to change lists.
+Use **+** beside the filters to add a list and select it for new tasks. When there are more than three lists, open the **+N** menu to see every list or choose **New list**. The filter chips match the board columns, including **Unsorted**. Maximize or widen the window to see the board. Drag by a card’s title or grip to move it between columns or reorder it within a priority group. You can also open the colored tag to change lists.
 
 Use the folder icon on a card or in its editor to move the task to another project. It arrives in **Unsorted**. Existing tasks start in **Inbox**. Switching projects updates the compact queue and leaves a running timer on its original task.
 

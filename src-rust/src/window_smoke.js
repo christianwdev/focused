@@ -94,6 +94,28 @@
 
     const tag = await wait('.project-tag-btn .tag-text');
     assert(tag.clientWidth > 0 && tag.scrollHeight <= tag.clientHeight && getComputedStyle(tag).whiteSpace === 'nowrap', 'Long tag wrapped');
+    const filters = await wait('.project-filter-strip');
+    const checkFilters = () => {
+      const chips = [...filters.querySelectorAll('.chip')];
+      assert(chips.length === 4 && chips.every(chip => chip.offsetTop === chips[0].offsetTop), 'List filters wrapped');
+      assert(filters.scrollWidth <= filters.clientWidth + 1, 'List filters overflowed the checklist');
+    };
+    checkFilters();
+    await click('.list-more');
+    await click('.list-options button:first-child');
+    await wait('.project-filter-strip .active .tag-text', el => el.textContent === 'Unsorted');
+    checkFilters();
+    assert(!find('.task-row-item'), 'Unsorted included tagged tasks');
+    await click('.list-more');
+    await click('.list-options button:last-child');
+    await wait('.project-filter-strip .active .tag-text', el => el.textContent === 'admin');
+    await click('.list-more');
+    await wait('.list-options button:last-child', el => el === document.activeElement);
+    await click('.list-menu .list-create');
+    const createList = await wait('[aria-label="New list"]');
+    createList.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    await wait('.list-more', el => document.activeElement === el);
+    await click('.project-filter-strip .chip:first-child');
     const step = await wait('.inline-substeps-tree');
     assert(getComputedStyle(step).borderLeftWidth === '0px', 'Unexpected left rule on task steps');
     await click('.inline-substep-text');

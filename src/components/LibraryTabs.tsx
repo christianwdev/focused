@@ -1,4 +1,4 @@
-import { ChevronDown, Folders, FileText } from 'lucide-react';
+import { ChevronDown, Folder, Inbox, Folders, FileText } from 'lucide-react';
 import { useFocused } from '../context/FocusedContext';
 
 type LibraryPage = 'projects' | 'notes';
@@ -7,16 +7,36 @@ export type WorkspacePage = 'board' | LibraryPage;
 
 export type OpenLibrary = (page: LibraryPage) => void;
 
-export function LibraryTabs({ page, onOpen }: { page: WorkspacePage; onOpen: OpenLibrary }) {
+export function LibraryTabs({
+  page,
+  onOpen,
+  compact = false,
+}: {
+  page: WorkspacePage;
+  onOpen: OpenLibrary;
+  compact?: boolean;
+}) {
   return (
     <>
-      <button type="button" aria-pressed={page === 'projects'} onClick={() => onOpen('projects')}>
+      <button
+        type="button"
+        title="Projects"
+        aria-label="Projects"
+        aria-pressed={page === 'projects'}
+        onClick={() => onOpen('projects')}
+      >
         <Folders size={16} />
-        Projects
+        {!compact && 'Projects'}
       </button>
-      <button type="button" aria-pressed={page === 'notes'} onClick={() => onOpen('notes')}>
+      <button
+        type="button"
+        title="Notes"
+        aria-label="Notes"
+        aria-pressed={page === 'notes'}
+        onClick={() => onOpen('notes')}
+      >
         <FileText size={16} />
-        Notes
+        {!compact && 'Notes'}
       </button>
     </>
   );
@@ -29,6 +49,7 @@ export function ChecklistWorkspace({ onOpen }: { onOpen: OpenLibrary }) {
   return (
     <nav className="checklist-workspace" aria-label="Project navigation">
       <label className="checklist-project" title={project?.name}>
+        {state.selectedProjectId ? <Folder size={17} /> : <Inbox size={17} />}
         <span>{project?.name}</span>
         <ChevronDown size={14} />
         <select
@@ -44,7 +65,7 @@ export function ChecklistWorkspace({ onOpen }: { onOpen: OpenLibrary }) {
           ))}
         </select>
       </label>
-      <LibraryTabs page="board" onOpen={onOpen} />
+      <LibraryTabs compact page="board" onOpen={onOpen} />
     </nav>
   );
 }

@@ -245,16 +245,7 @@
 }
 
 .command-submit:disabled {
-  opacity: 0.2;
-  cursor: default;
-}
-
-.project-filter-strip {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  overflow-x: auto;
-  padding-bottom: 2px;
+  visibility: hidden;
 }
 
 .task-row-item {
@@ -528,14 +519,12 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.project-filter-strip .chip,
 .pending-tag-pill,
 .project-tag-btn,
 .editor-prop-chip.has-val {
   max-width: min(46%, 150px);
   white-space: nowrap;
 }
-.project-filter-strip .chip,
 .command-submit,
 .focus-strip-goal {
   flex-shrink: 0;
@@ -565,13 +554,4 @@
   min-width: 0;
   width: 100%;
   text-overflow: ellipsis;
-}
-.project-filter-strip .chip {
-  max-width: min(210px, 65%);
-  min-width: 0;
-}
-.project-filter-strip .tag-text {
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
 }
