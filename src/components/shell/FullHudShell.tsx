@@ -185,7 +185,7 @@ export function FullHudShell({
               onMinimizeToTray={actions.minimizeToTray}
             />
 
-            {expanded ? <ProjectBoard /> : checklist}
+            {expanded ? <ProjectBoard settingsOpen={settingsTab !== null} /> : checklist}
             {toast && (
               <div className={`toast ${toast.kind}`}>
                 <span>{toast.text}</span>
