@@ -47,6 +47,7 @@ export function MiniQueueDrawer({
                   rowRefs.current[task.id] = el;
                 }}
                 data-dragging={drag?.active && drag.task.id === task.id}
+                onMouseDown={e => e.preventDefault()}
                 onPointerDown={e => startPointerDrag(e, task, idx)}
                 className={`mini-queue-row ${tierClass} ${isCompleting ? 'completing' : ''}`}
               >
