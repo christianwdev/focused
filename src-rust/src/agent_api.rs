@@ -1,7 +1,9 @@
-//! Session-only, read-only task access. Never forward HTTP requests to native IPC.
+//! Session-scoped loopback API. Only validated workspace edits reach the desktop event loop.
+mod reads;
+pub mod workspace;
 use focused::domain::ipc::AgentApiAction;
 use focused::domain::models::{AppState, TaskItem};
-use http_body_util::Full;
+use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Bytes;
 use hyper::header::{AUTHORIZATION, HOST, ORIGIN};
 use hyper::server::conn::http1;
@@ -9,6 +11,7 @@ use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
+use std::collections::VecDeque;
 use std::convert::Infallible;
 use std::io;
 use std::net::Ipv4Addr;
@@ -20,17 +23,36 @@ use tokio::net::TcpListener;
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinSet;
 use uuid::Uuid;
+use workspace::{Operation, Pending, Receipt};
 
 type State = Arc<Mutex<AppState>>;
 
+type Sink = Arc<dyn Fn(Box<Pending>) + Send + Sync>;
+type Answer = Result<Value, Problem>;
+#[derive(Debug)]
+struct Problem(StatusCode, &'static str);
+impl From<StatusCode> for Problem {
+    fn from(code: StatusCode) -> Self {
+        Self(code, code.canonical_reason().unwrap_or("Request failed"))
+    }
+}
+#[derive(Clone)]
+struct Keys {
+    read: String,
+    write: Option<(String, Uuid)>,
+}
+
 pub struct AgentApi {
+    pub editing: Option<String>,
+    sink: Sink,
     port: u16,
     session: Option<Session>,
 }
 
 struct Session {
     host: String,
-    key: watch::Sender<String>,
+    key: watch::Sender<Keys>,
+    receipts: VecDeque<Receipt>,
     stop: oneshot::Sender<()>,
     worker: thread::JoinHandle<()>,
 }
@@ -40,8 +62,10 @@ fn new_key() -> String {
 }
 
 impl AgentApi {
-    pub fn new(port: u16) -> Self {
+    pub fn new(port: u16, sink: impl Fn(Box<Pending>) + Send + Sync + 'static) -> Self {
         Self {
+            editing: None,
+            sink: Arc::new(sink),
             port,
             session: None,
         }
@@ -57,28 +81,43 @@ impl AgentApi {
             self.shutdown();
         }
         match action {
-            Enable if self.session.is_none() => match Session::start(self.port, state.clone()) {
-                Ok(session) => self.session = Some(session),
-                Err(err) => {
-                    return json!({
-                        "endpoint": null,
-                        "error": format!("Could not start the local API on port {}. {err}", self.port),
-                    })
+            Enable if self.session.is_none() => {
+                match Session::start(self.port, state.clone(), self.sink.clone()) {
+                    Ok(session) => self.session = Some(session),
+                    Err(err) => {
+                        return json!({
+                            "endpoint": null,
+                            "error": format!("Could not start the local API on port {}. {err}", self.port),
+                        })
+                    }
                 }
-            },
+            }
             Disable => self.shutdown(),
             _ => {}
         }
-        let Some(session) = &self.session else {
+        let Some(session) = &mut self.session else {
             return json!({"endpoint": null});
         };
         let mut result = json!({"endpoint": format!("http://{}/v1/tasks", session.host)});
-        if action == Rotate {
-            session.key.send_replace(new_key());
+        let mut keys = session.key.borrow().clone();
+        match action {
+            Rotate => keys.read = new_key(),
+            EnableWrite if keys.write.is_none() => keys.write = Some((new_key(), Uuid::new_v4())),
+            RotateWrite if keys.write.is_some() => keys.write = Some((new_key(), Uuid::new_v4())),
+            DisableWrite => keys.write = None,
+            Reveal => result["token"] = json!(keys.read),
+            RevealWrite => {
+                if let Some((token, _)) = &keys.write {
+                    result["writeToken"] = json!(token)
+                }
+            }
+            _ => {}
         }
-        if action == Reveal {
-            result["token"] = json!(session.key.borrow().as_str());
+        result["writeEnabled"] = json!(keys.write.is_some());
+        if keys.write != session.key.borrow().write {
+            session.receipts.clear();
         }
+        session.key.send_replace(keys);
         result
     }
 
@@ -97,17 +136,21 @@ impl Drop for AgentApi {
 }
 
 impl Session {
-    fn start(port: u16, state: State) -> io::Result<Self> {
+    fn start(port: u16, state: State, sink: Sink) -> io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
         let listener = runtime.block_on(TcpListener::bind((Ipv4Addr::LOCALHOST, port)))?;
         let host = listener.local_addr()?.to_string();
-        let (key, reader) = watch::channel(new_key());
+        let (key, reader) = watch::channel(Keys {
+            read: new_key(),
+            write: None,
+        });
         let (stop, stopped) = oneshot::channel();
         let server = Server {
             host: host.clone(),
             key: reader,
+            sink,
             state,
         };
         let worker = thread::Builder::new()
@@ -120,6 +163,7 @@ impl Session {
         Ok(Self {
             host,
             key,
+            receipts: VecDeque::new(),
             stop,
             worker,
         })
@@ -129,7 +173,8 @@ impl Session {
 #[derive(Clone)]
 struct Server {
     host: String,
-    key: watch::Receiver<String>,
+    key: watch::Receiver<Keys>,
+    sink: Sink,
     state: State,
 }
 
@@ -148,7 +193,8 @@ impl Server {
             let server = self.clone();
             clients.spawn(async move {
                 let service = service_fn(move |req| {
-                    std::future::ready(Ok::<_, Infallible>(server.respond(req)))
+                    let server = server.clone();
+                    async move { Ok::<_, Infallible>(server.respond(req).await) }
                 });
                 let conn = http1::Builder::new()
                     .keep_alive(false)
@@ -159,10 +205,10 @@ impl Server {
         }
     }
 
-    fn respond<B>(&self, req: Request<B>) -> Response<Full<Bytes>> {
-        let (status, body) = match self.route(req) {
+    async fn respond(&self, req: Request<hyper::body::Incoming>) -> Response<Full<Bytes>> {
+        let (status, body) = match self.route(req).await {
             Ok(value) => (StatusCode::OK, value),
-            Err(status) => (status, json!({"error": status.canonical_reason()})),
+            Err(Problem(status, message)) => (status, json!({"error":message})),
         };
         let mut response = Response::builder()
             .status(status)
@@ -179,7 +225,7 @@ impl Server {
             .unwrap()
     }
 
-    fn route<B>(&self, req: Request<B>) -> Result<Value, StatusCode> {
+    async fn route(&self, req: Request<hyper::body::Incoming>) -> Answer {
         let headers = req.headers();
         if headers.get_all(HOST).iter().count() != 1
             || headers[HOST].as_bytes() != self.host.as_bytes()
@@ -188,57 +234,89 @@ impl Server {
             || headers.contains_key("sec-fetch-mode")
             || headers.contains_key("sec-fetch-site")
         {
-            return Err(StatusCode::FORBIDDEN);
+            return Err(StatusCode::FORBIDDEN.into());
+        }
+        let uri = req.uri();
+        if req.method() == Method::GET
+            && uri.path() == "/"
+            && uri.query().is_none()
+            && !headers.contains_key(AUTHORIZATION)
+        {
+            return Ok(reads::intro());
         }
         let mut auth = headers.get_all(AUTHORIZATION).iter();
         let supplied = auth
             .next()
-            .and_then(|v| v.as_bytes().strip_prefix(b"Bearer "));
-        if auth.next().is_some()
-            || !supplied.is_some_and(|s| bool::from(s.ct_eq(self.key.borrow().as_bytes())))
+            .and_then(|v| v.as_bytes().strip_prefix(b"Bearer "))
+            .ok_or(StatusCode::UNAUTHORIZED)?;
+        if auth.next().is_some() {
+            return Err(StatusCode::UNAUTHORIZED.into());
+        }
+        let grant = {
+            let keys = self.key.borrow();
+            if bool::from(supplied.ct_eq(keys.read.as_bytes())) {
+                None
+            } else if let Some((_, id)) = keys
+                .write
+                .as_ref()
+                .filter(|(token, _)| bool::from(supplied.ct_eq(token.as_bytes())))
+            {
+                Some(*id)
+            } else {
+                return Err(StatusCode::UNAUTHORIZED.into());
+            }
+        };
+        if req.method() == Method::GET {
+            return reads::read(&self.state, uri, grant.is_some());
+        }
+        let Some(grant) = grant else {
+            return Err(StatusCode::METHOD_NOT_ALLOWED.into());
+        };
+        if req.method() != Method::POST && req.method() != Method::PATCH {
+            return Err(StatusCode::METHOD_NOT_ALLOWED.into());
+        }
+        if uri.query().is_some() {
+            return Err(StatusCode::BAD_REQUEST.into());
+        }
+        if headers.get_all("content-type").iter().count() > 1
+            || headers.get_all("idempotency-key").iter().count() > 1
         {
-            return Err(StatusCode::UNAUTHORIZED);
+            return Err(StatusCode::BAD_REQUEST.into());
         }
-        if req.method() != Method::GET {
-            return Err(StatusCode::METHOD_NOT_ALLOWED);
+        let content_type = headers
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.split(';').next());
+        if !content_type.is_some_and(|s| s.trim().eq_ignore_ascii_case("application/json"))
+            || headers.contains_key("content-encoding")
+        {
+            return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE.into());
         }
-
-        let uri = req.uri();
-        let completed = match uri.query() {
-            None | Some("status=all") => None,
-            Some("status=open") => Some(false),
-            Some("status=completed") => Some(true),
-            _ => return Err(StatusCode::BAD_REQUEST),
-        };
-        // Never block the UI on a network client or hold the state lock during JSON encoding.
-        let snapshot = |id: Option<&str>| {
-            let state = self
-                .state
-                .try_lock()
-                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-            Ok::<_, StatusCode>(
-                state
-                    .tasks
-                    .iter()
-                    .filter(|t| {
-                        id.is_none_or(|id| t.id == id) && completed.is_none_or(|c| t.completed == c)
-                    })
-                    .cloned()
-                    .collect::<Vec<_>>(),
-            )
-        };
-        if uri.path() == "/v1/tasks" {
-            let tasks = snapshot(None)?;
-            return Ok(json!({"tasks": tasks.iter().map(task_json).collect::<Vec<_>>()}));
-        }
-        let id = uri
-            .path()
-            .strip_prefix("/v1/tasks/")
-            .filter(|id| !id.is_empty() && !id.contains('/') && uri.query().is_none())
-            .ok_or(StatusCode::NOT_FOUND)?;
-        let tasks = snapshot(Some(id))?;
-        let task = tasks.first().ok_or(StatusCode::NOT_FOUND)?;
-        Ok(json!({"task": task_json(task)}))
+        let idempotency = headers
+            .get("idempotency-key")
+            .map(|v| {
+                v.to_str()
+                    .ok()
+                    .filter(|s| !s.is_empty() && s.len() <= 128)
+                    .map(str::to_owned)
+                    .ok_or(StatusCode::BAD_REQUEST)
+            })
+            .transpose()?;
+        let (parts, body) = req.into_parts();
+        let data = Limited::new(body, 32768)
+            .collect()
+            .await
+            .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?
+            .to_bytes();
+        let operation = Operation::parse(&parts.method, parts.uri.path(), &data)?;
+        let (reply, rx) = oneshot::channel();
+        (self.sink)(Box::new(Pending {
+            grant,
+            operation,
+            idempotency,
+            reply,
+        }));
+        rx.await.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
     }
 }
 
@@ -254,4 +332,4 @@ fn task_json(task: &TaskItem) -> Value {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

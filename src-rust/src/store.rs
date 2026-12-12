@@ -83,33 +83,39 @@ pub fn load_state() -> Result<AppState, String> {
     Ok(state)
 }
 
-fn write_json_atomic<T: serde::Serialize>(path: &Path, value: &T, label: &str) {
+fn write_json_atomic<T: serde::Serialize>(path: &Path, value: &T, label: &str) -> bool {
     if let Some(parent) = path.parent() {
         if let Err(err) = fs::create_dir_all(parent) {
             log_error(label, &err);
-            return;
+            return false;
         }
     }
     let json = match serde_json::to_string_pretty(value) {
         Ok(s) => s,
         Err(err) => {
             log_error(label, &err);
-            return;
+            return false;
         }
     };
     let tmp = path.with_extension("json.tmp");
     if let Err(err) = fs::write(&tmp, json) {
         log_error(label, &err);
-        return;
+        return false;
     }
     if let Err(err) = crate::win32::atomic_replace_file(&tmp, path) {
         log_error(label, &err);
         let _ = fs::remove_file(&tmp);
+        return false;
     }
+    true
 }
 
 pub fn save_state(state: &AppState) {
-    write_json_atomic(&data_file_path(), state, "save_state");
+    try_save_state(state);
+}
+
+pub fn try_save_state(state: &AppState) -> bool {
+    write_json_atomic(&data_file_path(), state, "save_state")
 }
 
 pub fn load_sync_config() -> SyncConfig {

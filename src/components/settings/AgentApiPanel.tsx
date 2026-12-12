@@ -1,8 +1,63 @@
-import { Copy, Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { Copy, Eye, EyeOff, RefreshCw, Terminal } from 'lucide-react';
 import { useAgentApi } from '../../hooks/useAgentApi';
 
+function KeyControls({
+  api,
+  write = false,
+}: {
+  api: ReturnType<typeof useAgentApi>;
+  write?: boolean;
+}) {
+  const { busy, control, copyKey } = api;
+  const key = write ? api.writeToken : api.token;
+  const reveal = write ? 'revealwrite' : 'reveal';
+
+  return (
+    <>
+      {key && (
+        <input
+          className="text-input agent-api-field"
+          aria-label={write ? 'Agent key' : 'API key'}
+          readOnly
+          spellCheck={false}
+          value={key}
+          onFocus={e => e.currentTarget.select()}
+        />
+      )}
+      <div className="agent-api-actions">
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={busy}
+          onClick={() => control(key ? 'status' : reveal)}
+        >
+          {key ? <EyeOff size={12} /> : <Eye size={12} />}
+          {key ? 'Hide key' : 'Show key'}
+        </button>
+        {key && (
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => copyKey(key)}>
+            <Copy size={12} />
+            Copy
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={busy}
+          title={write ? 'Revoke and replace the agent key' : 'Revoke and replace the read key'}
+          onClick={() => control(write ? 'rotatewrite' : 'rotate')}
+        >
+          <RefreshCw size={12} />
+          Replace key
+        </button>
+      </div>
+    </>
+  );
+}
+
 export function AgentApiPanel() {
-  const { endpoint, token, error, busy, message, control, copyKey } = useAgentApi();
+  const api = useAgentApi();
+  const { endpoint, writeEnabled, error, busy, message, control, copySetup } = api;
 
   return (
     <div className="prefs-section">
@@ -12,8 +67,7 @@ export function AgentApiPanel() {
           <div>
             <div className="prefs-row-title">Local task API</div>
             <div className="prefs-row-sub" id="agent-api-scope">
-              Agents and apps on this PC with the key can read all tasks and notes until you quit
-              Focused.
+              Share all tasks and notes on this PC until you quit Focused. Access starts read-only.
             </div>
           </div>
           <button
@@ -27,53 +81,56 @@ export function AgentApiPanel() {
           />
         </div>
         {endpoint && (
-          <div className="prefs-row prefs-row-stack">
-            <input
-              className="text-input agent-api-field"
-              aria-label="Task endpoint"
-              readOnly
-              value={endpoint}
-              onFocus={event => event.currentTarget.select()}
-            />
-            <div className="prefs-row-sub">
-              Send the key as a Bearer token in the Authorization header.
-            </div>
-            {token && (
+          <>
+            <div className="prefs-row prefs-row-stack">
+              <div className="prefs-row-title">Read-only key</div>
               <input
                 className="text-input agent-api-field"
-                aria-label="API key"
+                aria-label="Task endpoint"
                 readOnly
-                spellCheck={false}
-                value={token}
-                onFocus={event => event.currentTarget.select()}
+                value={endpoint}
+                onFocus={e => e.currentTarget.select()}
               />
-            )}
-            <div className="agent-api-actions">
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={busy}
-                onClick={() => control(token ? 'status' : 'reveal')}
-              >
-                {token ? <EyeOff size={12} /> : <Eye size={12} />}
-                {token ? 'Hide key' : 'Show key'}
-              </button>
-              {token && (
-                <button type="button" className="btn btn-sm" onClick={copyKey} disabled={busy}>
-                  <Copy size={12} /> Copy
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={busy}
-                title="Revoke the current key and generate a new one"
-                onClick={() => control('rotate')}
-              >
-                <RefreshCw size={12} /> Replace key
+              <KeyControls api={api} />
+            </div>
+            <div className="prefs-row prefs-row-stack agent-writes">
+              <div className="row-between prefs-row-head">
+                <div className="prefs-row-title">Allow agent edits</div>
+                <button
+                  type="button"
+                  aria-label="Allow agent edits"
+                  aria-describedby="agent-write-scope"
+                  aria-pressed={Boolean(writeEnabled)}
+                  className={`toggle ${writeEnabled ? 'on' : ''}`}
+                  disabled={busy}
+                  onClick={() => control(writeEnabled ? 'disablewrite' : 'enablewrite')}
+                />
+              </div>
+              <div className="prefs-row-sub" id="agent-write-scope">
+                A separate key can read and edit every task and project, including notes and
+                completion. Turning this off revokes it immediately.
+              </div>
+              {writeEnabled && <KeyControls api={api} write />}
+            </div>
+            <div className="prefs-row prefs-row-stack">
+              <div className="prefs-row-title">Connect an agent</div>
+              <input
+                className="text-input agent-api-field"
+                readOnly
+                aria-label="API discovery URL"
+                value={new URL(endpoint).origin + '/v1'}
+                onFocus={e => e.currentTarget.select()}
+              />
+              <div className="prefs-row-sub">
+                Save a key as FOCUSED_API_TOKEN in your agent’s secret settings. Send it as a Bearer
+                token. The setup instructions contain no keys.
+              </div>
+              <button type="button" className="btn btn-sm" onClick={copySetup}>
+                <Terminal size={13} />
+                Copy agent setup
               </button>
             </div>
-          </div>
+          </>
         )}
       </div>
       {error && (

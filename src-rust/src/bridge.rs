@@ -128,6 +128,7 @@ const INIT_SCRIPT: &str = r#"
     quitApp: (force) => call('app:quit', { force: Boolean(force) }),
     downloadUpdate: () => call('app:download-update'),
     openDataFolder: () => call('app:open-data-folder'),
+    setEditingTask: (id) => call('agent-api:editing', {id}),
     controlAgentApi: (action) => call('agent-api:control', action),
     getSyncConfig: () => call('sync:get-config'),
     setSyncConfig: (config) => call('sync:set-config', { config }),
@@ -281,6 +282,10 @@ pub fn handle_ipc_message(raw: &str, ctx: &mut ShellContext<'_>) {
                 envelope.id,
                 &json!(ctx.window.is_maximized()),
             );
+        }
+        IpcCommand::AgentEditing(args) => {
+            ctx.agent_api.editing = Some(args.id).filter(|id| !id.is_empty());
+            resolve_ipc(ctx.caller_webview, envelope.id, &Value::Null);
         }
         IpcCommand::AgentApi(action) => {
             let result = ctx.agent_api.control(action, ctx.state);
