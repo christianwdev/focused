@@ -20,6 +20,7 @@
     "check:all": "bun run check:ts && bun run build:renderer && bun run check:rust",
     "build:renderer": "vite build",
     "build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1",
+    "package:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-setup.ps1",
     "deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Deploy"
   },
   "dependencies": {
