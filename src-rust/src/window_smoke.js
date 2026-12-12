@@ -24,6 +24,15 @@
     await delay(30);
     input.form.requestSubmit();
   }
+  const point = (el, fraction = .5) => {
+    const rect = el.getBoundingClientRect();
+    return {x:rect.left+rect.width/2,y:rect.top+rect.height*fraction};
+  };
+  const mouse = (type, at) => {
+    window.ipc.postMessage('smoke:mouse:'+JSON.stringify({
+      type,...at,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:type==='mouseMoved'?0:1,
+    }));
+  };
   const assert = (ok, message) => { if (!ok) throw new Error(message); };
   const fail = error => window.ipc.postMessage('smoke-error: ' + error);
   window.addEventListener('error', event => fail(event.message));
@@ -164,15 +173,36 @@
     await wait('.picker-option .tag-text',el=>el.textContent==='In review');
     tagSearch.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
     await wait('.board-column:nth-child(2) .board-name');
-    const transfer=new DataTransfer();
-    const drag=(el,type)=>el.dispatchEvent(new DragEvent(type,{dataTransfer:transfer,bubbles:true,cancelable:true}));
-    drag(find('.board-card'),'dragstart');
-    drag(find('.board-column:first-child'),'dragover');
-    drag(find('.board-column:first-child'),'drop');
-    await wait('.board-column:first-child .board-name');
-    drag(find('.board-card'),'dragstart');
-    drag(find('.board-column:nth-child(2)'),'drop');
-    await wait('.board-column:nth-child(2) .board-name');
+    // Drive WebView2's input pipeline, including hit testing and native pointer capture.
+    async function dragCard(from, to, cancel = false) {
+      const title = await wait(from);
+      const start = point(title);
+      const end = point(await wait(to));
+      assert(document.elementFromPoint(start.x,start.y)===title,'Title is not under the pointer');
+      const ready=new Promise(resolve=>title.addEventListener('pointerdown',resolve,{once:true}));
+      mouse('mousePressed', start);
+      await ready;
+      mouse('mouseMoved', {x:start.x+12,y:start.y});
+      await wait('.board-lift');
+      mouse('mouseMoved', end);
+      await wait(to + '[data-over]');
+      if (cancel) {
+        title.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',bubbles:true,cancelable:true}));
+      }
+      const up=new Promise(resolve=>window.addEventListener('pointerup',resolve,{once:true}));
+      mouse('mouseReleased', end);
+      await up;
+      await wait('.board-lists', () => !find('.board-lift,.board-column[data-over]'));
+      assert(!find('.board-editor'),'A drag should not open the editor');
+    }
+    const firstList = '.board-column:first-child';
+    const secondList = '.board-column:nth-child(2)';
+    await dragCard(secondList+' .board-name',firstList,true);
+    await wait(secondList+' .board-name');
+    await dragCard(secondList+' .board-name',firstList);
+    await wait(firstList+' .board-name');
+    await dragCard(firstList+' .board-name',secondList);
+    await wait(secondList+' .board-name');
     await click('[title="Restore window"]');
     await wait('.project-select');
     window.ipc.postMessage('smoke:wide');

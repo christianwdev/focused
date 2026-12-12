@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Clock,
   FolderInput,
+  GripVertical,
   ListChecks,
   Pause,
   Play,
@@ -25,6 +26,9 @@ function CardControls({ task, lists }: { task: TaskItem; lists: string[] }) {
 
   return (
     <div className="board-controls">
+      <span className="board-grip" title="Drag to move">
+        <GripVertical size={15} />
+      </span>
       <button
         type="button"
         className="board-tag"
@@ -155,11 +159,8 @@ export function BoardCard({
     <article
       className="board-card"
       data-completed={task.completed}
-      draggable
-      onDragStart={e => {
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('application/x-focused-task', task.id);
-      }}
+      data-card={task.id}
+      data-rank={Number(task.completed) * 2 + Number(!task.pinned)}
     >
       <CardControls task={task} lists={lists} />
       <div className="board-task">

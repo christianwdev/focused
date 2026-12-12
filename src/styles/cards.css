@@ -27,7 +27,7 @@
     border-color 0.15s,
     background-color 0.15s;
 }
-.board-column[data-over='true'] {
+.board-column[data-over] {
   border-color: var(--accent);
   background-color: var(--tint);
 }
@@ -37,7 +37,8 @@
   letter-spacing: -0.02em;
   font-weight: 600;
 }
-.board-column .p-dot {
+.board-column .p-dot,
+.board-lift .p-dot {
   background: var(--accent);
   flex: none;
 }
@@ -283,4 +284,56 @@
 }
 .board .floating-tag-dropdown .picker-option.selected {
   background: var(--surface-active);
+}
+
+.board-grip {
+  display: inline-flex;
+  color: var(--text-muted);
+  margin-inline: -6px -5px;
+  touch-action: none;
+  cursor: grab;
+  padding: 5px 2px;
+}
+.board-name,
+.board-snippet {
+  cursor: grab;
+}
+.board-card[data-lifted] {
+  opacity: 0.34;
+  outline: 1px dashed var(--accent);
+  outline-offset: -2px;
+}
+.board-card[data-insert-before] {
+  box-shadow: inset 0 3px var(--accent);
+}
+.board-card[data-insert-after] {
+  box-shadow: inset 0 -3px var(--accent);
+}
+.board-lift {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 200;
+  pointer-events: none;
+  box-shadow:
+    0 18px 38px rgb(0 0 0 / 45%),
+    0 0 0 1px var(--accent);
+  opacity: 0.94;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .board-lift {
+    rotate: 1.5deg;
+    scale: 1.02;
+    transform-origin: top left;
+  }
+}
+body:has(.board-lift) * {
+  cursor: grabbing !important;
+}
+@media (pointer: coarse) {
+  .board-grip {
+    padding: 11px 8px;
+    margin-inline: -8px 0;
+  }
 }

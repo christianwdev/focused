@@ -59,6 +59,28 @@ fn desktop_workflows() {
             &webview
         };
         assert!(!raw.starts_with("smoke-error:"), "{raw}");
+        if let Some(params) = raw.strip_prefix("smoke:mouse:") {
+            use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+            use windows_core::{w, HSTRING};
+            use wry::WebViewExtWindows;
+            let done =
+                CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|result, _| result));
+            // SAFETY: Wry owns this test-only controller on the event-loop thread.
+            // Dispatch inside this WebView only, without moving the user's cursor.
+            unsafe {
+                webview
+                    .controller()
+                    .CoreWebView2()
+                    .unwrap()
+                    .CallDevToolsProtocolMethod(
+                        w!("Input.dispatchMouseEvent"),
+                        &HSTRING::from(params),
+                        &done,
+                    )
+                    .unwrap();
+            }
+            return;
+        }
         if matches!(raw.as_str(), "smoke:wide" | "smoke:narrow") {
             assert!(!window.is_maximized());
             if raw == "smoke:wide" {
