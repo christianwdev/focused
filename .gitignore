@@ -1,5 +1,7 @@
 node_modules/
 dist/
+release/
+*.sqlite*
 src-rust/target/
 src-rust/llvm-dlltool.exe
 Focused.exe

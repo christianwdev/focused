@@ -8,6 +8,7 @@ import { FocusedProvider } from './context/FocusedContext';
 import { useCloudSync } from './hooks/useCloudSync';
 import { type ToastMessage, useFocusedActions } from './hooks/useFocusedActions';
 import { useWindowMorph } from './hooks/useWindowMorph';
+import { reportInstall } from './utils/releases';
 import { projectTasks, compareOpenTasks } from './utils/tasks';
 
 const TOAST_DURATION_MS = 5_000;
@@ -58,6 +59,7 @@ export function App() {
   });
 
   useEffect(() => {
+    reportInstall().catch(() => undefined);
     let mounted = true;
     const api = getFocusedApi();
 

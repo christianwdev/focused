@@ -84,6 +84,7 @@ fn parse_ipc_command(method: &str, args: Value) -> Result<IpcCommand, String> {
         "window:hide-to-tray" => Ok(IpcCommand::WindowHideToTray),
         "window:drag" => Ok(IpcCommand::WindowDrag),
         "app:quit" => Ok(IpcCommand::AppQuit(decode_args(method, args)?)),
+        "app:download-update" => Ok(IpcCommand::DownloadUpdate),
         "app:open-data-folder" => Ok(IpcCommand::AppOpenDataFolder),
         "agent-api:control" => Ok(IpcCommand::AgentApi(decode_args(method, args)?)),
         "sync:get-config" => Ok(IpcCommand::SyncGetConfig),
@@ -365,6 +366,7 @@ pub enum IpcCommand {
 
     AppQuit(QuitAppArgs),
     AppOpenDataFolder,
+    DownloadUpdate,
 
     AgentApi(AgentApiAction),
     SyncGetConfig,

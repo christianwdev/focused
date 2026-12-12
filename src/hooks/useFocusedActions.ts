@@ -29,6 +29,7 @@ export interface FocusedActions {
   setTimerConfig: (patch: TimerConfigPatch) => Promise<void>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   minimizeToTray: () => Promise<void>;
+  downloadUpdate: () => Promise<boolean>;
   openDataFolder: () => Promise<void>;
   quitApp: () => Promise<boolean>;
   getRunningApps: () => Promise<RunningProcessInfo[]>;
@@ -73,6 +74,7 @@ export function useFocusedActions({
     setTimerConfig: async patch => setState(await api.setTimerConfig(patch)),
     updateSettings: async patch => setState(await api.updateSettings(patch)),
     minimizeToTray: () => api.minimizeToTray(),
+    downloadUpdate: () => api.downloadUpdate(),
     openDataFolder: () => api.openDataFolder(),
     quitApp: async () => {
       const res = await api.quitApp(false);
