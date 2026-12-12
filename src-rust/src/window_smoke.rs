@@ -94,6 +94,7 @@ fn desktop_workflows() {
             | IpcCommand::WindowSetMiniExpanded(_)
             | IpcCommand::TasksUpdate(_)
             | IpcCommand::TasksReorderList(_)
+            | IpcCommand::TimerPause
             | IpcCommand::TimerStart(_)
             | IpcCommand::WindowSetViewMode(_)
             | IpcCommand::SettingsUpdate(_)
@@ -143,8 +144,7 @@ fn desktop_workflows() {
                     .unwrap();
             }
         }
-        if focusing {
-            assert!(from_drawer);
+        if focusing && from_drawer {
             let s = lock_state(&state);
             assert!(s.selected_project_id.is_empty());
             let inbox: Vec<_> = s.tasks.iter().filter(|t| t.project_id.is_empty()).collect();

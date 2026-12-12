@@ -80,6 +80,12 @@ describe('format utilities', () => {
 });
 
 describe('tag and guard input helpers', () => {
+  it('distinguishes common board statuses without depending on capitalization', () => {
+    const colors = ['', 'In progress', 'Review', 'Shipped', 'Blocked'].map(getTagColor);
+    expect(new Set(colors).size).toBe(colors.length);
+    expect(getTagColor('Review')).toBe(getTagColor('review'));
+  });
+
   it('assigns deterministic colors for any tag string', () => {
     fc.assert(
       fc.property(fc.string({ maxLength: 32 }), tag => {

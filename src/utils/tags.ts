@@ -1,6 +1,18 @@
 const TAG_PALETTE = ['#38bdf8', '#a78bfa', '#f5a524', '#2dd4a0', '#fb7185', '#60a5fa'] as const;
 
 export function getTagColor(tag: string): string {
+  const status = tag.trim().toLowerCase();
+
+  if (!status) return '#91abcf';
+
+  if (['in progress', 'doing', 'active'].includes(status)) return '#af99ff';
+
+  if (['review', 'in review', 'waiting'].includes(status)) return '#ffc16b';
+
+  if (['done', 'complete', 'shipped'].includes(status)) return '#54dbab';
+
+  if (['urgent', 'blocked'].includes(status)) return '#ff8095';
+
   let hash = 0;
 
   for (let i = 0; i < tag.length; i++) {

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronRight, Folders, FileText, Plus } from 'lucide-react';
+import { ChevronRight, Folders, FileText, Plus } from 'lucide-react';
 import type { Project, TaskItem } from '../../shared/types';
 import { useFocused } from '../context/FocusedContext';
 import { getTagColor } from '../utils/tags';
 import { compareOpenTasks } from '../utils/tasks';
+import type { CSSProperties } from 'react';
+import { BoardCard } from './BoardCard';
 import { ProjectLibrary } from './ProjectLibrary';
 import { TaskEditorCard } from './TaskEditorCard';
 
@@ -56,72 +58,6 @@ function NewItem({
   );
 }
 
-function BoardCard({
-  task,
-  lists,
-  onEdit,
-}: {
-  task: TaskItem;
-  lists: string[];
-  onEdit: () => void;
-}) {
-  const { state, actions } = useFocused();
-
-  return (
-    <article
-      className="board-card"
-      draggable
-      onDragStart={e => {
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('application/x-focused-task', task.id);
-      }}
-    >
-      <div className="board-task">
-        <button
-          type="button"
-          className={task.completed ? 'check-ring checked' : 'check-ring'}
-          aria-label={'Complete ' + task.title}
-          aria-pressed={task.completed}
-          onClick={() => actions.updateTask(task.id, { completed: !task.completed })}
-        >
-          {task.completed && <Check size={10} />}
-        </button>
-        <button type="button" className="board-name" onClick={onEdit}>
-          {task.title}
-        </button>
-      </div>
-      <div className="board-moves">
-        <select
-          aria-label="Move to list"
-          value={task.tag}
-          onChange={e => actions.updateTask(task.id, { tag: e.target.value })}
-        >
-          {lists.map(tag => (
-            <option key={tag} value={tag}>
-              {tag || 'Unsorted'}
-            </option>
-          ))}
-        </select>
-        {state.projects.length > 1 && (
-          <select
-            aria-label="Move to project"
-            value={task.projectId ?? ''}
-            onChange={e =>
-              actions.editProject({ op: 'move', task: task.id, project: e.target.value })
-            }
-          >
-            {state.projects.map(p => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-    </article>
-  );
-}
-
 function ListColumn({
   tag,
   tasks,
@@ -136,6 +72,8 @@ function ListColumn({
   const { actions } = useFocused();
   const [over, setOver] = useState(false);
 
+  const style: CSSProperties & { '--accent': string } = { '--accent': getTagColor(tag) };
+
   const items = tasks
     .filter(t => t.tag === tag)
     .toSorted((a, b) => Number(a.completed) - Number(b.completed) || compareOpenTasks(a, b));
@@ -143,6 +81,7 @@ function ListColumn({
   return (
     <section
       className="board-column"
+      style={style}
       data-over={over}
       onDragOver={e => {
         if (!e.dataTransfer.types.includes('application/x-focused-task')) return;
@@ -163,8 +102,8 @@ function ListColumn({
       }}
     >
       <h2>
-        <span className="p-dot" style={{ background: getTagColor(tag) }} />
-        {tag || 'Unsorted'}
+        <span className="p-dot" />
+        <span title={tag || 'Unsorted'}>{tag || 'Unsorted'}</span>
         <small>{items.length}</small>
       </h2>
       <NewItem label="New task" maxLength={240} onAdd={title => actions.addTask(title, tag)} />
