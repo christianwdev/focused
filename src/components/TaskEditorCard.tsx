@@ -158,6 +158,11 @@ export function TaskEditorCard({ task, allTags, isRunningThis, onClose }: TaskEd
           setNewStepText('');
           editor.persistNotes(editor.body, next, true);
         }}
+        onRename={(idx, text) => {
+          const next = editor.steps.map((s, i) => (i === idx ? { ...s, text } : s));
+          editor.setSteps(next);
+          editor.persistNotes(editor.body, next, true);
+        }}
         onToggleStep={idx => {
           const next = editor.steps.map((s, i) => (i === idx ? { ...s, done: !s.done } : s));
           editor.setSteps(next);
