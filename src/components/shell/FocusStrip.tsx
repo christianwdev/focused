@@ -19,20 +19,7 @@ interface FocusStripProps {
   onToggleTimer: () => Promise<void>;
 }
 
-export function FocusStrip({
-  openTasks,
-  activeTask,
-  running,
-  ribbonClock,
-  workedSecondsToday,
-  dailyGoalMinutes,
-  goalPct,
-  menuOpen,
-  onToggleMenu,
-  onCloseMenu,
-  onSelectTask,
-  onToggleTimer,
-}: FocusStripProps) {
+function useFocusMenu(menuOpen: boolean, onCloseMenu: () => void) {
   const trigger = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -58,9 +45,11 @@ export function FocusStrip({
         !['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)
       )
         return;
+
       const items = Array.from(
         menuRef.current.querySelectorAll<HTMLButtonElement>('.picker-option'),
       );
+
       e.preventDefault();
       const current = items.findIndex(el => el === document.activeElement);
       let index = current + (e.key === 'ArrowUp' ? -1 : 1);
@@ -80,6 +69,24 @@ export function FocusStrip({
     };
   }, [menuOpen, onCloseMenu]);
 
+  return { trigger, menuRef };
+}
+
+export function FocusStrip({
+  openTasks,
+  activeTask,
+  running,
+  ribbonClock,
+  workedSecondsToday,
+  dailyGoalMinutes,
+  goalPct,
+  menuOpen,
+  onToggleMenu,
+  onCloseMenu,
+  onSelectTask,
+  onToggleTimer,
+}: FocusStripProps) {
+  const { trigger, menuRef } = useFocusMenu(menuOpen, onCloseMenu);
   const goalHours = Math.round((dailyGoalMinutes / 60) * 10) / 10;
 
   return (
@@ -101,6 +108,7 @@ export function FocusStrip({
             if (!menuOpen && e.key === 'ArrowDown') {
               e.preventDefault();
               onToggleMenu();
+
               requestAnimationFrame(() =>
                 menuRef.current
                   ?.querySelector<HTMLButtonElement>('.picker-option.selected')
