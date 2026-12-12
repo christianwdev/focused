@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, CornerDownLeft, X } from 'lucide-react';
 import { extractInlineHashTag, getTagColor, parseTrailingHash } from '../../utils/tags';
 
 interface QuickAddTaskBarProps {
@@ -102,7 +102,7 @@ export function QuickAddTaskBar({
             ref={inputRef}
             className="command-input"
             aria-label="Add a new task"
-            placeholder="Add task... type # to tag"
+            placeholder={effectivePendingTag ? 'Add a task…' : 'Add a task…  # to tag'}
             value={newTitle}
             onChange={e => {
               setNewTitle(e.target.value);
@@ -134,7 +134,7 @@ export function QuickAddTaskBar({
             disabled={!newTitle.trim()}
             title="Add (Enter)"
           >
-            <Plus size={13} strokeWidth={2.5} />
+            <CornerDownLeft size={14} />
           </button>
         </div>
       </form>
@@ -142,7 +142,7 @@ export function QuickAddTaskBar({
       {acOptions.length > 0 && (
         <div className="ac-popover">
           <div className="ac-hint">
-            <span>Projects</span>
+            <span>Lists</span>
             <span>Tab / Enter</span>
           </div>
           {acOptions.map((opt, idx) => (
