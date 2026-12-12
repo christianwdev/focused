@@ -9,7 +9,19 @@ export function parseTaskNotes(raw: string): { body: string; steps: SubStep[] } 
   const bodyLines: string[] = [];
   const steps: SubStep[] = [];
 
+  let fence = '';
+
   for (const line of lines) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+
+    if (fence || marker) {
+      bodyLines.push(line);
+
+      if (!fence) fence = marker ?? '';
+      else if (marker?.startsWith(fence) && line.trim() === marker) fence = '';
+      continue;
+    }
+
     const match = line.match(/^\s*(?:-\s*)?\[([ xX])\]\s+(.*)$/);
     const checkMark = match?.[1];
     const stepText = match?.[2];

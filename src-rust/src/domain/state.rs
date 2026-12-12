@@ -326,9 +326,27 @@ pub fn reset_daily_task_notes(notes: &str) -> String {
     if notes.is_empty() {
         return String::new();
     }
+    let mut fence = String::new();
     notes
         .lines()
         .map(|line| {
+            let trimmed = line.trim_start_matches(' ');
+            let marker: String = trimmed
+                .chars()
+                .take_while(|&c| c == '`' || c == '~')
+                .take_while(|&c| trimmed.starts_with(c))
+                .collect();
+            let valid = marker.len() >= 3 && line.len() - trimmed.len() <= 3;
+            if !fence.is_empty() {
+                if valid && marker.starts_with(&fence) && trimmed.trim_end() == marker {
+                    fence.clear();
+                }
+                return line.to_owned();
+            }
+            if valid {
+                fence = marker;
+                return line.to_owned();
+            }
             if let Some(rest) = line
                 .strip_prefix("[x] ")
                 .or_else(|| line.strip_prefix("[X] "))
