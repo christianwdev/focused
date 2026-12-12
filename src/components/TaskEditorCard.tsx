@@ -193,6 +193,8 @@ export function TaskEditorCard({ task, allTags, isRunningThis, onClose }: TaskEd
       />
 
       <EditorFooter
+        onMoved={onClose}
+        task={task}
         savedLabel={editor.savedLabel}
         confirmDelete={confirmDelete}
         onReorder={dir => actions.reorderTask(task.id, dir)}

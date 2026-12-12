@@ -142,6 +142,15 @@ fn desktop_workflows() {
         if let Some(expected) = maximize {
             assert!(window.fullscreen().is_none());
             assert_eq!(window.is_maximized(), expected);
+            // Keep real desktop pointer moves from cancelling the test WebView's
+            // simulated button press. The controller receives its input directly.
+            // SAFETY: This HWND belongs exclusively to the temporary test window.
+            unsafe {
+                windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow(
+                    hwnd,
+                    i32::from(!expected),
+                );
+            }
             assert!(window.is_visible());
         }
         if pinning {

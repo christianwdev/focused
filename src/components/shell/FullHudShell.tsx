@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import type { WorkspacePage } from '../LibraryTabs';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { ProjectBoard } from '../ProjectBoard';
 import type React from 'react';
@@ -119,6 +121,7 @@ export function FullHudShell({
   } = useFocused();
 
   const { maximized, expanded, toggleMaximize } = useWindowSize();
+  const [page, setPage] = useState<WorkspacePage>('board');
   const locked = state.lockdown.active;
   const running = state.timer.running;
   const modeClass = getModeClass(locked, running);
@@ -151,7 +154,7 @@ export function FullHudShell({
       />
       <div className="content-area">
         <div key={tab} className="tab-stage">
-          <TabContent tab={tab} />
+          <TabContent tab={tab} onOpenLibrary={setPage} />
         </div>
       </div>
     </>
@@ -185,7 +188,12 @@ export function FullHudShell({
               onMinimizeToTray={actions.minimizeToTray}
             />
 
-            {expanded ? <ProjectBoard settingsOpen={settingsTab !== null} /> : checklist}
+            <ProjectBoard
+              page={page}
+              setPage={setPage}
+              checklist={expanded ? null : checklist}
+              settingsOpen={settingsTab !== null}
+            />
             {toast && (
               <div className={`toast ${toast.kind}`}>
                 <span>{toast.text}</span>

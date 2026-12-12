@@ -1,0 +1,212 @@
+.checklist-workspace,
+.checklist-project,
+.checklist-workspace button,
+.list-filters,
+.list-create {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.checklist-workspace {
+  gap: 3px;
+}
+.checklist-project {
+  position: relative;
+  flex: 1;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  padding: 6px 8px;
+  border-radius: 9px;
+  margin-right: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.checklist-project svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+.checklist-project span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.checklist-project select {
+  position: absolute;
+  inset: 0;
+  color-scheme: dark;
+  opacity: 0;
+  height: 100%;
+  cursor: pointer;
+}
+.checklist-project:focus-within {
+  outline: 1px solid var(--mint);
+}
+.checklist-workspace button,
+.list-create {
+  flex: none;
+  font-size: 12px;
+  font-weight: 550;
+  color: #b0b7c5;
+  border-radius: 8px;
+  padding: 8px;
+}
+.checklist-workspace button:hover,
+.list-create:hover,
+.list-create[aria-expanded='true'] {
+  background: var(--surface-active);
+  color: var(--text);
+}
+.checklist-workspace button:first-of-type svg {
+  color: #b69afa;
+}
+.checklist-workspace button:last-of-type svg {
+  color: #80b9ff;
+}
+.list-filters .chip {
+  padding-inline: 6px;
+}
+.list-filters .project-filter-strip {
+  flex-wrap: wrap;
+  max-height: 56px;
+  overflow: auto;
+  min-width: 0;
+  flex: 1;
+}
+.list-create {
+  color: var(--mint);
+  gap: 3px;
+  padding: 6px 7px;
+}
+.narrow-workspace {
+  padding: 0 13px 12px;
+  gap: 15px;
+}
+.narrow-workspace .workspace-nav {
+  min-height: 45px;
+  gap: 4px;
+  padding-bottom: 6px;
+}
+.narrow-workspace .workspace-nav button {
+  padding: 8px;
+  gap: 6px;
+  font-size: 13px;
+}
+.narrow-workspace .current-board {
+  order: -1;
+  display: flex;
+  margin-right: auto;
+}
+.narrow-workspace .project-library {
+  padding: 0 2px 8px;
+}
+.narrow-workspace .library-tools {
+  gap: 11px;
+  margin: 0 0 14px;
+}
+.narrow-workspace .library-tools h1 {
+  font-size: 24px;
+}
+.narrow-workspace .library-search {
+  min-width: 0;
+  width: min(56%, 220px);
+  height: 34px;
+}
+.narrow-workspace .library-search input {
+  min-width: 0;
+  flex: 1;
+}
+.narrow-workspace .library-tools .board-add {
+  width: 100%;
+}
+.narrow-workspace .library-tools .board-add span {
+  position: static;
+}
+.narrow-workspace .library-grid {
+  gap: 10px;
+}
+.narrow-workspace .folder-card {
+  padding: 14px;
+  border-radius: 14px;
+}
+.narrow-workspace .folder-card:not(.note-card) {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 4px 10px;
+}
+.narrow-workspace .folder-card:not(.note-card) > .library-row:first-child {
+  grid-row: 1/4;
+  align-self: start;
+}
+.narrow-workspace .folder-icon {
+  flex: none;
+  height: 40px;
+  width: 40px;
+  border-radius: 12px;
+}
+.narrow-workspace .current-project,
+.narrow-workspace .folder-card:not(.note-card) .folder-arrow {
+  display: none;
+}
+.narrow-workspace .folder-card strong {
+  font-size: 16px;
+  margin: 0;
+}
+.narrow-workspace .folder-counts {
+  font-size: 12px;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.narrow-workspace .folder-progress {
+  gap: 10px;
+  font-size: 11px;
+}
+.narrow-workspace .folder-progress span {
+  height: 4px;
+}
+.narrow-workspace .note-card {
+  gap: 7px;
+  min-height: 0;
+}
+.narrow-workspace .note-excerpt {
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-line-clamp: 2;
+}
+.narrow-workspace .overlay-backdrop {
+  padding: 4px;
+}
+.narrow-workspace .board-editor {
+  width: 100%;
+}
+.narrow-workspace .task-editor-card {
+  padding: 14px;
+  gap: 11px;
+  border-radius: 14px;
+}
+.narrow-workspace .editor-title-input {
+  font-size: 17px;
+}
+.narrow-workspace .note-toolbar {
+  padding-top: 10px;
+}
+.narrow-workspace :is(.editor-notes-pad, .note-preview) {
+  padding: 12px;
+  font-size: 14px;
+  min-height: min(18vh, 180px);
+}
+@media (pointer: coarse) {
+  .list-filters .project-filter-strip {
+    max-height: 87px;
+  }
+  .checklist-workspace button,
+  .checklist-project,
+  .list-filters .chip,
+  .list-create,
+  .narrow-workspace .workspace-nav button {
+    min-height: 40px;
+  }
+}
