@@ -10,58 +10,29 @@ import { projectTasks, compareOpenTasks } from '../utils/tasks';
 import { FloatingDragOverlay } from './checklist/FloatingDragOverlay';
 import { QuickAddTaskBar } from './checklist/QuickAddTaskBar';
 import { type ChecklistRowUiState, TaskItemSlot } from './checklist/TaskItemSlot';
+import { ChecklistWorkspace, type OpenLibrary } from './LibraryTabs';
+import { ListFilters } from './ListFilters';
 import { TagPopover } from './TagPopover';
 
-function partitionTasks(tasks: TaskItem[], selectedTag: string, lists: string[]) {
+function partitionTasks(tasks: TaskItem[], selectedTag: string | null, lists: string[]) {
   const tagSet = new Set<string>(lists);
 
   for (const t of tasks) if (t.tag) tagSet.add(t.tag);
-  const allTags = Array.from(tagSet).toSorted((a, b) => a.localeCompare(b));
-  const filtered = tasks.filter(t => !tagSet.has(selectedTag) || t.tag === selectedTag);
+  const allTags = Array.from(tagSet);
+
+  const activeTag =
+    selectedTag === null || (selectedTag && !tagSet.has(selectedTag)) ? null : selectedTag;
+
+  const filtered = tasks.filter(t => activeTag === null || t.tag === activeTag);
 
   return {
     allTags,
+    activeTag,
     activeTasks: filtered.filter(t => !t.completed).toSorted(compareOpenTasks),
     doneTasks: filtered
       .filter(t => t.completed)
       .toSorted((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? '')),
   };
-}
-
-interface TagFilterStripProps {
-  tags: string[];
-  selectedTag: string;
-  onSelect: (tag: string) => void;
-}
-
-function TagFilterStrip({ tags, selectedTag, onSelect }: TagFilterStripProps) {
-  if (tags.length === 0) return null;
-
-  return (
-    <div className="project-filter-strip">
-      <button
-        type="button"
-        className={`chip ${selectedTag === '' ? 'active' : ''}`}
-        onClick={() => onSelect('')}
-      >
-        All
-      </button>
-
-      {tags.map(tag => (
-        <button
-          key={tag}
-          type="button"
-          className={`chip ${selectedTag === tag ? 'active' : ''}`}
-          onClick={() => onSelect(selectedTag === tag ? '' : tag)}
-        >
-          <span className="p-dot" style={{ background: getTagColor(tag) }} />
-          <span className="tag-text" title={tag}>
-            {tag}
-          </span>
-        </button>
-      ))}
-    </div>
-  );
 }
 
 interface CompletedTasksAccordionProps {
@@ -98,9 +69,9 @@ function CompletedTasksAccordion({
   );
 }
 
-export function ChecklistView() {
+export function ChecklistView({ onOpenLibrary }: { onOpenLibrary: OpenLibrary }) {
   const { state, actions } = useFocused();
-  const [selectedTag, setSelectedTag] = useState('');
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [showCompleted, setShowCompleted] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [collapsedSubsteps, setCollapsedSubsteps] = useState<Record<string, boolean>>({});
@@ -113,7 +84,7 @@ export function ChecklistView() {
     onCloseEditIfMatches: id => setEditingTaskId(cur => (cur === id ? null : cur)),
   });
 
-  const { allTags, activeTasks, doneTasks } = partitionTasks(
+  const { allTags, activeTag, activeTasks, doneTasks } = partitionTasks(
     projectTasks(state),
     selectedTag,
     state.projects.find(p => p.id === state.selectedProjectId)?.lists ?? [],
@@ -195,28 +166,15 @@ export function ChecklistView() {
 
   return (
     <>
-      {state.projects.length > 1 && (
-        <select
-          className="select-input project-select"
-          aria-label="Current project"
-          value={state.selectedProjectId}
-          onChange={e => actions.editProject({ op: 'select', id: e.target.value })}
-        >
-          {state.projects.map(p => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      )}
+      <ChecklistWorkspace onOpen={onOpenLibrary} />
       <QuickAddTaskBar
         inputRef={inputRef}
         allTags={allTags}
-        selectedTag={allTags.includes(selectedTag) ? selectedTag : ''}
+        selectedTag={activeTag ?? ''}
         onAddTask={actions.addTask}
       />
 
-      <TagFilterStrip tags={allTags} selectedTag={selectedTag} onSelect={setSelectedTag} />
+      <ListFilters tags={allTags} selectedTag={activeTag} onSelect={setSelectedTag} />
 
       <div className={`surface-group ${drag.drag?.active ? 'is-dragging-list' : ''}`}>
         {drag.displayedActiveTasks.length === 0 ? (

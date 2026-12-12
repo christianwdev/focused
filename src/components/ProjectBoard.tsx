@@ -1,63 +1,16 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight, Folders, FileText, Plus } from 'lucide-react';
+import { ChevronRight, ArrowLeft } from 'lucide-react';
 import type { Project, TaskItem } from '../../shared/types';
 import { useFocused } from '../context/FocusedContext';
 import { getTagColor } from '../utils/tags';
 import { compareOpenTasks } from '../utils/tasks';
-import type { CSSProperties } from 'react';
+import { NewItem } from './NewItem';
+import { LibraryTabs, type WorkspacePage } from './LibraryTabs';
+import type { CSSProperties, ReactNode } from 'react';
 import { useBoardDrag } from '../hooks/useBoardDrag';
 import { BoardCard } from './BoardCard';
 import { ProjectLibrary } from './ProjectLibrary';
 import { TaskEditorCard } from './TaskEditorCard';
-
-function NewItem({
-  label,
-  maxLength,
-  onAdd,
-  existing = [],
-}: {
-  label: string;
-  maxLength: number;
-  onAdd: (name: string) => Promise<void>;
-  existing?: string[];
-}) {
-  const [value, setValue] = useState('');
-  const name = value.trim();
-
-  const duplicate =
-    name.length > 0 && existing.some(item => item.toLowerCase() === name.toLowerCase());
-
-  return (
-    <form
-      className="board-add"
-      onSubmit={async e => {
-        e.preventDefault();
-
-        if (!name || duplicate) return;
-        await onAdd(name);
-        setValue('');
-      }}
-    >
-      <input
-        className="text-input"
-        aria-label={label}
-        placeholder={label}
-        maxLength={maxLength}
-        value={value}
-        onChange={e => setValue(e.target.value)}
-      />
-      <button
-        type="submit"
-        className="btn btn-sm"
-        aria-label={'Add ' + label}
-        disabled={!name || duplicate}
-      >
-        <Plus size={14} />
-      </button>
-      {duplicate && <span role="status">Name already in use</span>}
-    </form>
-  );
-}
 
 function ListColumn({
   tag,
@@ -119,18 +72,25 @@ function BoardLists({ project, onEdit }: { project: Project; onEdit: (id: string
   );
 }
 
-type Page = 'board' | 'projects' | 'notes';
+interface WorkspaceProps {
+  settingsOpen: boolean;
+  page: WorkspacePage;
+  setPage: (page: WorkspacePage) => void;
+  checklist: ReactNode;
+}
 
-export function ProjectBoard({ settingsOpen }: { settingsOpen: boolean }) {
+export function ProjectBoard({ settingsOpen, page, setPage, checklist }: WorkspaceProps) {
   const { state, actions } = useFocused();
-  const [page, setPage] = useState<Page>('board');
   const [editing, setEditing] = useState<string | null>(null);
   const project = state.projects.find(p => p.id === state.selectedProjectId);
   const task = state.tasks.find(t => t.id === editing);
   const owner = state.projects.find(p => p.id === task?.projectId);
   const onBoard = page === 'board' && project;
+  const showChecklist = Boolean(checklist && onBoard && !task);
 
   useEffect(() => {
+    if (showChecklist) return undefined;
+
     const key = (e: KeyboardEvent) => {
       if (settingsOpen || e.key !== 'Escape' || e.defaultPrevented) return;
 
@@ -142,29 +102,27 @@ export function ProjectBoard({ settingsOpen }: { settingsOpen: boolean }) {
     window.addEventListener('keydown', key);
 
     return () => window.removeEventListener('keydown', key);
-  }, [editing, page, settingsOpen]);
+  }, [editing, page, settingsOpen, showChecklist, setPage]);
+
+  if (showChecklist) return checklist;
 
   return (
-    <main className="board">
+    <main className={checklist ? 'board narrow-workspace' : 'board'}>
       <header className="workspace-nav">
-        <button
-          type="button"
-          aria-pressed={page === 'projects'}
-          onClick={() => setPage('projects')}
-        >
-          <Folders size={16} />
-          Projects
-        </button>
-        <button type="button" aria-pressed={page === 'notes'} onClick={() => setPage('notes')}>
-          <FileText size={16} />
-          Notes
-        </button>
-        <ChevronRight size={16} />
+        <LibraryTabs page={page} onOpen={setPage} />
+        {!checklist && <ChevronRight size={16} />}
         {onBoard ? (
           <h1>{project.name}</h1>
         ) : (
           <button type="button" className="current-board" onClick={() => setPage('board')}>
-            {project?.name}
+            {checklist ? (
+              <>
+                <ArrowLeft size={15} />
+                Tasks
+              </>
+            ) : (
+              project?.name
+            )}
           </button>
         )}
       </header>

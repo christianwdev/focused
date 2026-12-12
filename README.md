@@ -12,7 +12,11 @@ Lightweight native Windows desktop app for always-on-top task checklists, focus 
 
 ## Projects and checklists
 
-Maximize the window or widen it to see the current project board. Choose **Projects** to see all folders. Existing tasks start in **Inbox**. Create a project, add a list and drag a card by its title or grip to move it between columns or reorder it within a priority group or open a card’s colored tag to search, create or clear its list. Use the folder icon to move a task, the star to set priority, and **Focus** to start tracking time. Moving to a different project puts a task in **Unsorted**. Restore the window or narrow it to work on that project in the narrow window. Search **Projects** by name or open **Notes** to search across project names, task titles, tags and note text. Opening a note leaves the current project selected. The project selector also changes the compact queue. Switching projects leaves an active timer on its original task.
+In **Tasks**, use the project picker to switch checklists. **Projects** opens your folders and lets you create a project. In either window size, **Notes** searches task titles, notes, tags and project names. Opening a note keeps your current project selected.
+
+Choose **+ List** to add a list and select it for new tasks. The filter chips match the board columns, including **Unsorted**. Maximize or widen the window to see the board. Drag by a card’s title or grip to move it between columns or reorder it within a priority group. You can also open the colored tag to change lists.
+
+Use the folder icon on a card or in its editor to move the task to another project. It arrives in **Unsorted**. Existing tasks start in **Inbox**. Switching projects updates the compact queue and leaves a running timer on its original task.
 
 List names appear as tags. Choose a tag before adding a task to put it in that list. Click a card to edit it, or click a step label to rename it. The check circle toggles completion. **Preview Markdown** shows formatted notes without loading external images.
 

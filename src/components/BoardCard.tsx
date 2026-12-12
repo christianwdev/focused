@@ -3,7 +3,6 @@ import {
   Check,
   ChevronDown,
   Clock,
-  FolderInput,
   GripVertical,
   ListChecks,
   Pause,
@@ -17,10 +16,11 @@ import { formatDurationCompact } from '../utils/format';
 import { getTagColor } from '../utils/tags';
 import { noteExcerpt, parseTaskNotes } from '../utils/taskNotes';
 import { repeatLabel, repeatMask } from '../utils/tasks';
+import { MoveTask } from './MoveTask';
 import { TagPopover } from './TagPopover';
 
 function CardControls({ task, lists }: { task: TaskItem; lists: string[] }) {
-  const { state, actions } = useFocused();
+  const { actions } = useFocused();
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const label = task.tag || 'Unsorted';
 
@@ -56,24 +56,7 @@ function CardControls({ task, lists }: { task: TaskItem; lists: string[] }) {
         />
       )}
       <div className="board-actions">
-        {state.projects.length > 1 && (
-          <label className="icon-btn board-move" title="Move to project">
-            <FolderInput size={15} />
-            <select
-              aria-label="Move to project"
-              value={task.projectId ?? ''}
-              onChange={e =>
-                actions.editProject({ op: 'move', task: task.id, project: e.target.value })
-              }
-            >
-              {state.projects.map(p => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <MoveTask task={task} />
         <button
           type="button"
           title={task.pinned ? 'Unpin priority' : 'Star as priority'}
