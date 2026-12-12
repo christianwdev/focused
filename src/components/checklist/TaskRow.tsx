@@ -21,13 +21,16 @@ import {
   type SubStep,
 } from '../../utils/taskNotes';
 import { CompletionCheck } from '../CompletionCheck';
+import { StepText } from './StepText';
 import { TaskRowActions } from './TaskRowActions';
 
 function TaskSubstepsTree({
   steps,
   onToggleStep,
+  onRename,
 }: {
   steps: SubStep[];
+  onRename: (index: number, text: string) => void;
   onToggleStep: (idx: number) => Promise<void>;
 }) {
   const stepKeys = getSubstepKeys(steps);
@@ -35,17 +38,21 @@ function TaskSubstepsTree({
   return (
     <div className="inline-substeps-tree">
       {steps.map((step, idx) => (
-        <button
-          key={stepKeys[idx]}
-          type="button"
-          className={`inline-substep-item ${step.done ? 'done' : ''}`}
-          onClick={() => onToggleStep(idx)}
-        >
-          <span className={`substep-check ${step.done ? 'checked' : ''}`}>
+        <div key={stepKeys[idx]} className={`inline-substep-item ${step.done ? 'done' : ''}`}>
+          <button
+            type="button"
+            aria-label={step.done ? 'Reopen ' + step.text : 'Complete ' + step.text}
+            className={`substep-check ${step.done ? 'checked' : ''}`}
+            onClick={() => onToggleStep(idx)}
+          >
             {step.done && <Check size={8} strokeWidth={3.2} />}
-          </span>
-          <span className="inline-substep-text">{step.text}</span>
-        </button>
+          </button>
+          <StepText
+            className="inline-substep-text"
+            text={step.text}
+            onRename={text => onRename(idx, text)}
+          />
+        </div>
       ))}
     </div>
   );
@@ -254,7 +261,18 @@ export function TaskRow({
       </div>
 
       {totalStepsCount > 0 && !task.completed && !flags.substepsCollapsed && (
-        <TaskSubstepsTree steps={parsedNotes.steps} onToggleStep={handleToggleSubstep} />
+        <TaskSubstepsTree
+          steps={parsedNotes.steps}
+          onToggleStep={handleToggleSubstep}
+          onRename={(i, text) =>
+            actions.updateTask(task.id, {
+              notes: serializeTaskNotes(
+                parsedNotes.body,
+                parsedNotes.steps.map((s, j) => (i === j ? { ...s, text } : s)),
+              ),
+            })
+          }
+        />
       )}
     </div>
   );

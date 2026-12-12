@@ -721,3 +721,18 @@
   color: var(--mint);
   background: var(--mint-soft);
 }
+
+.inline-substep-text {
+  text-align: left;
+}
+.step-rename {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  border: 0;
+  outline: 1px solid var(--mint);
+  border-radius: 4px;
+  padding: 3px 5px;
+}
