@@ -3,7 +3,8 @@
   --ease-out: cubic-bezier(0.2, 0.75, 0.22, 1);
   color-scheme: dark;
 }
-:focus-visible {
+:where(input:focus-visible, textarea:focus-visible),
+:focus-visible:not(:where(input, textarea)) {
   outline: 2px solid var(--mint);
   outline-offset: -2px;
 }
@@ -25,7 +26,7 @@ textarea {
   background: rgb(45 212 160 / 26%);
   color: var(--text);
 }
-input::-webkit-search-cancel-button {
+.library-search input::-webkit-search-cancel-button {
   appearance: none;
 }
 .project-actions,

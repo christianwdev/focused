@@ -1,4 +1,5 @@
-import { AppWindow, Shield, ShieldCheck, Trash2 } from 'lucide-react';
+import { RuleRow } from './RuleRow';
+import { Shield } from 'lucide-react';
 import type { AppState, GuardedAppPatch } from '../../../shared/types';
 import { formatDurationCompact } from '../../utils/format';
 import { formatDurationLabel } from '../../utils/guardInput';
@@ -12,12 +13,6 @@ const APP_LIMIT_OPTIONS: { label: string; value: number | null; danger?: boolean
   { label: '1h', value: 60 },
   { label: 'Always', value: 0, danger: true },
 ];
-
-function getToggleTitle(enabled: boolean, strictActive: boolean): string {
-  if (strictActive && enabled) return 'Locked during Strict Lockdown';
-
-  return enabled ? 'Disable rule' : 'Enable rule';
-}
 
 function getBudgetFillClass(usedPct: number): string {
   if (usedPct >= 100) return 'danger';
@@ -76,6 +71,7 @@ function GuardedAppDetails({
             key={opt.label}
             type="button"
             disabled={strictActive}
+            aria-pressed={app.dailyLimitMinutes === opt.value}
             className={`guard-limit-pill ${getLimitPillClass(app.dailyLimitMinutes === opt.value, opt.danger)}`}
             onClick={() => {
               const patch: GuardedAppPatch = { dailyLimitMinutes: opt.value };
@@ -94,6 +90,7 @@ function GuardedAppDetails({
         <button
           type="button"
           disabled={strictActive}
+          aria-pressed={app.blockDuringFocus}
           className={`guard-focus-toggle ${app.blockDuringFocus ? 'active' : ''}`}
           onClick={() => onUpdate({ blockDuringFocus: !app.blockDuringFocus })}
         >
@@ -113,76 +110,12 @@ interface GuardedAppRowProps {
   onDelete: () => Promise<void>;
 }
 
-function getDisabledLimitSuffix(enabled: boolean, dailyLimitMinutes: number | null): string | null {
-  if (enabled || dailyLimitMinutes === null) return null;
+function appPolicy(app: GuardedAppItem) {
+  if (app.dailyLimitMinutes === null) return app.blockDuringFocus ? 'Focus' : 'Lockdown';
 
-  return dailyLimitMinutes === 0 ? 'Always blocked' : `${String(dailyLimitMinutes)}m/day`;
-}
+  if (app.dailyLimitMinutes === 0) return 'Always';
 
-interface GuardedAppHeaderProps {
-  app: GuardedAppItem;
-  isLocked: boolean;
-  strictActive: boolean;
-  onUpdate: (patch: GuardedAppPatch) => Promise<void>;
-  onDelete: () => Promise<void>;
-}
-
-function GuardedAppHeader({
-  app,
-  isLocked,
-  strictActive,
-  onUpdate,
-  onDelete,
-}: GuardedAppHeaderProps) {
-  const disabledLimitSuffix = getDisabledLimitSuffix(app.enabled, app.dailyLimitMinutes);
-
-  return (
-    <div className="row-between">
-      <div className="guard-row-lead">
-        <div className={`guard-kind-icon ${app.enabled ? 'active' : ''}`}>
-          <AppWindow size={12} />
-        </div>
-        <div className="guard-item-info">
-          <div className="guard-item-title-row">
-            <span className="guard-item-name">{app.name}</span>
-            {app.safeNote && (
-              <span className="badge-safe" title={app.safeNote}>
-                <ShieldCheck size={9} />
-                Vanguard Safe
-              </span>
-            )}
-            {app.isRunningNow && <span className="badge-open">OPEN</span>}
-            {isLocked && <span className="badge-locked">LOCKED</span>}
-          </div>
-          <div className="guard-item-sub tabular">
-            {app.processName}
-            {disabledLimitSuffix && <span> · {disabledLimitSuffix}</span>}
-          </div>
-        </div>
-      </div>
-
-      <div className="guard-row-controls">
-        {!strictActive && (
-          <button
-            type="button"
-            className="icon-btn danger guard-del-btn"
-            onClick={onDelete}
-            title="Remove app"
-          >
-            <Trash2 size={12} />
-          </button>
-        )}
-        <button
-          type="button"
-          className={`toggle ${app.enabled ? 'on' : ''}`}
-          disabled={strictActive && app.enabled}
-          aria-label={getToggleTitle(app.enabled, strictActive)}
-          title={getToggleTitle(app.enabled, strictActive)}
-          onClick={() => onUpdate({ enabled: !app.enabled })}
-        />
-      </div>
-    </div>
-  );
+  return formatDurationLabel(app.dailyLimitMinutes) + '/day';
 }
 
 export function GuardedAppRow({ app, strictActive, onUpdate, onDelete }: GuardedAppRowProps) {
@@ -190,28 +123,29 @@ export function GuardedAppRow({ app, strictActive, onUpdate, onDelete }: Guarded
   const limitSec = hasCap ? (app.dailyLimitMinutes ?? 0) * 60 : 0;
   const usedPct = hasCap ? Math.min(100, (app.usedSecondsToday / limitSec) * 100) : 0;
   const isOverLimit = hasCap && app.usedSecondsToday >= limitSec;
-  const isLocked = app.enabled && (isOverLimit || app.dailyLimitMinutes === 0);
 
   return (
-    <div className={`guard-list-row ${app.enabled ? 'is-enabled' : 'is-disabled'}`}>
-      <GuardedAppHeader
+    <RuleRow
+      kind="app"
+      name={app.name}
+      enabled={app.enabled}
+      target={app.processName}
+      strictActive={strictActive}
+      policy={appPolicy(app)}
+      running={app.isRunningNow}
+      safeNote={app.safeNote}
+      blocked={isOverLimit || app.dailyLimitMinutes === 0}
+      onToggle={() => onUpdate({ enabled: !app.enabled })}
+      onDelete={onDelete}
+    >
+      <GuardedAppDetails
         app={app}
-        isLocked={isLocked}
+        hasCap={hasCap}
+        usedPct={usedPct}
+        isOverLimit={isOverLimit}
         strictActive={strictActive}
         onUpdate={onUpdate}
-        onDelete={onDelete}
       />
-
-      {app.enabled && (
-        <GuardedAppDetails
-          app={app}
-          hasCap={hasCap}
-          usedPct={usedPct}
-          isOverLimit={isOverLimit}
-          strictActive={strictActive}
-          onUpdate={onUpdate}
-        />
-      )}
-    </div>
+    </RuleRow>
   );
 }

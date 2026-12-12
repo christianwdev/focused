@@ -17,6 +17,20 @@ export function EmergencyOverrideModal({
   const [input, setInput] = useState('');
 
   useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        onClose();
+      }
+    };
+
+    window.addEventListener('keydown', escape, true);
+
+    return () => window.removeEventListener('keydown', escape, true);
+  }, [onClose]);
+
+  useEffect(() => {
     const id = setInterval(() => {
       setCountdown(prev => (prev > 0 ? prev - 1 : 0));
     }, 1000);
