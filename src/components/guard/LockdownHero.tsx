@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { AlertTriangle, Lock, ShieldAlert, SlidersHorizontal, Unlock } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertTriangle, Lock, ShieldAlert, ChevronDown, Unlock } from 'lucide-react';
 import type { AppState } from '../../../shared/types';
 import { formatClock, formatTimeOfDay } from '../../utils/format';
 import { formatDurationLabel } from '../../utils/guardInput';
@@ -13,7 +13,6 @@ const LOCKDOWN_PRESETS = [
 
 interface ActiveLockdownCardProps {
   lockdown: AppState['lockdown'];
-  nowMs: number;
   totalEnabled: number;
   onStopLockdown: () => Promise<void>;
   onOpenOverride: () => void;
@@ -21,11 +20,18 @@ interface ActiveLockdownCardProps {
 
 function ActiveLockdownCard({
   lockdown,
-  nowMs,
   totalEnabled,
   onStopLockdown,
   onOpenOverride,
 }: ActiveLockdownCardProps) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+
+    return () => clearInterval(id);
+  }, []);
+
   const remainingSec = lockdown.endsAt
     ? Math.max(0, Math.ceil((new Date(lockdown.endsAt).getTime() - nowMs) / 1000))
     : 0;
@@ -80,7 +86,6 @@ function ActiveLockdownCard({
 
 interface LockdownHeroProps {
   lockdown: AppState['lockdown'];
-  nowMs: number;
   totalEnabled: number;
   lockDuration: number;
   strictMode: boolean;
@@ -93,7 +98,6 @@ interface LockdownHeroProps {
 
 export function LockdownHero({
   lockdown,
-  nowMs,
   totalEnabled,
   lockDuration,
   strictMode,
@@ -109,7 +113,6 @@ export function LockdownHero({
     return (
       <ActiveLockdownCard
         lockdown={lockdown}
-        nowMs={nowMs}
         totalEnabled={totalEnabled}
         onStopLockdown={onStopLockdown}
         onOpenOverride={onOpenOverride}
@@ -127,7 +130,7 @@ export function LockdownHero({
           onClick={() => setConfigOpen(v => !v)}
           title="Configure lockdown duration & strict mode"
         >
-          <div className="guard-hero-icon">
+          <div aria-hidden="true" className="guard-hero-icon">
             <Lock size={13} />
           </div>
           <div className="guard-lockdown-meta">
@@ -136,64 +139,64 @@ export function LockdownHero({
               <span>{formatDurationLabel(lockDuration)}</span>
               <span>·</span>
               <span>{strictMode ? 'Strict' : 'Standard'}</span>
-              <SlidersHorizontal size={10} className="lockdown-config-icon" />
             </div>
           </div>
-        </button>
-
-        <button
-          type="button"
-          className="btn btn-sm guard-lock-cta"
-          aria-expanded={configOpen}
-          onClick={() => setConfigOpen(v => !v)}
-        >
-          {configOpen ? 'Close' : 'Set up'}
+          <ChevronDown className="rule-caret" size={16} />
         </button>
       </div>
 
-      {configOpen && (
-        <div className="guard-lockdown-drawer">
-          <p className="muted">Block all enabled rules, even when the timer is off.</p>
-          <div className="guard-preset-grid">
-            {LOCKDOWN_PRESETS.map(p => (
-              <button
-                key={p.mins}
-                type="button"
-                className={`guard-preset-pill ${lockDuration === p.mins ? 'active' : ''}`}
-                onClick={() => onChangeDuration(p.mins)}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-          <div className="guard-strict-row">
-            <div>
-              <div className="guard-strict-title">Strict Mode</div>
-              <div className="guard-strict-sub">
-                Locks rules &amp; quit · 20s cooldown + phrase to unlock
+      <div
+        className="guard-reveal"
+        data-open={configOpen}
+        ref={el => {
+          if (el) el.inert = !configOpen;
+        }}
+      >
+        <div>
+          <div className="guard-lockdown-drawer">
+            <p className="muted">Block all enabled rules, even when the timer is off.</p>
+            <div className="guard-preset-grid">
+              {LOCKDOWN_PRESETS.map(p => (
+                <button
+                  key={p.mins}
+                  type="button"
+                  aria-pressed={lockDuration === p.mins}
+                  className={`guard-preset-pill ${lockDuration === p.mins ? 'active' : ''}`}
+                  onClick={() => onChangeDuration(p.mins)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <div className="guard-strict-row">
+              <div>
+                <div className="guard-strict-title">Strict Mode</div>
+                <div className="guard-strict-sub">
+                  Locks rules &amp; quit · 20s cooldown + phrase to unlock
+                </div>
               </div>
+              <button
+                type="button"
+                aria-pressed={strictMode}
+                aria-label="Toggle Strict Mode"
+                className={`toggle danger ${strictMode ? 'on' : ''}`}
+                onClick={onToggleStrict}
+              />
             </div>
             <button
               type="button"
-              aria-pressed={strictMode}
-              aria-label="Toggle Strict Mode"
-              className={`toggle danger ${strictMode ? 'on' : ''}`}
-              onClick={onToggleStrict}
-            />
+              className="btn btn-danger"
+              disabled={!totalEnabled}
+              onClick={onStartLockdown}
+            >
+              <ShieldAlert size={13} />
+              {totalEnabled
+                ? 'Start lockdown for ' + formatDurationLabel(lockDuration)
+                : 'Enable a rule to start'}
+            </button>
           </div>
-          <button
-            type="button"
-            className="btn btn-danger"
-            disabled={!totalEnabled}
-            onClick={onStartLockdown}
-          >
-            <ShieldAlert size={13} />
-            {totalEnabled
-              ? 'Start lockdown for ' + formatDurationLabel(lockDuration)
-              : 'Enable a rule to start'}
-          </button>
         </div>
-      )}
+      </div>
     </div>
   );
 }

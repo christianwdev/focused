@@ -14,7 +14,7 @@ interface HostsFooterStripProps {
 function getHostsActionLabel(syncing: boolean, synced: boolean): string {
   if (syncing) return 'Syncing';
 
-  return synced ? 'Re-sync' : 'OS Hosts';
+  return synced ? 'Re-sync' : 'Sync sites';
 }
 
 function HostsActionIcon({ syncing, synced }: { syncing: boolean; synced: boolean }) {
@@ -53,12 +53,12 @@ export function HostsFooterStrip({
             <ShieldCheck size={13} color="var(--mint)" />
             <div className="guard-strip-text">
               <span className="guard-strip-title">
-                {hostsSynced ? 'Tab Guard + OS Hosts Active' : 'Tab Guard Active'}
+                {hostsSynced ? 'Windows blocking enabled' : 'Block across Windows'}
               </span>
               <span className="guard-strip-sub">
                 {hostsSynced
                   ? 'Blocked sites synced to Windows hosts'
-                  : 'Zero-admin browser guard · optional OS hosts sync'}
+                  : 'Optional hosts file sync requires admin approval.'}
               </span>
             </div>
           </div>
@@ -94,6 +94,7 @@ export function HostsFooterStrip({
           <button
             type="button"
             className="guard-recent-toggle"
+            aria-expanded={recentOpen}
             onClick={() => setRecentOpen(v => !v)}
           >
             <span className="guard-recent-left">

@@ -62,6 +62,10 @@ export function GuardAddBar({
   const pickerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    pickerRef.current?.querySelector('input')?.focus();
+  }, []);
+
+  useEffect(() => {
     if (!openAppsOpen) return undefined;
 
     const onDown = (e: MouseEvent) => {
@@ -71,7 +75,12 @@ export function GuardAddBar({
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenAppsOpen(false);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setOpenAppsOpen(false);
+        pickerRef.current?.querySelector('input')?.focus();
+      }
     };
 
     window.addEventListener('mousedown', onDown, true);

@@ -127,6 +127,7 @@
   font-size: 12px;
 }
 .library-search {
+  width: 232px;
   border-radius: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -137,12 +138,16 @@
 .library-search:focus-within {
   border-color: var(--mint-border);
 }
+.library-search .icon-btn {
+  flex: none;
+}
 .library-search input {
   outline: none;
   background: none;
   border: none;
   color: var(--text);
-  width: 175px;
+  flex: 1;
+  min-width: 0;
   font-size: 13px;
 }
 .library-grid {
