@@ -17,11 +17,11 @@ import { getTagColor } from '../utils/tags';
 import { noteExcerpt, parseTaskNotes } from '../utils/taskNotes';
 import { repeatLabel, repeatMask } from '../utils/tasks';
 import { MoveTask } from './MoveTask';
-import { TagPopover } from './TagPopover';
+import { getTagAnchor, TagPopover, type TagAnchor } from './TagPopover';
 
 function CardControls({ task, lists }: { task: TaskItem; lists: string[] }) {
   const { actions } = useFocused();
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const [anchor, setAnchor] = useState<TagAnchor | null>(null);
   const label = task.tag || 'Unsorted';
 
   return (
@@ -35,7 +35,7 @@ function CardControls({ task, lists }: { task: TaskItem; lists: string[] }) {
         aria-label={'Move to list, currently ' + label}
         title={label}
         aria-expanded={Boolean(anchor)}
-        onClick={e => setAnchor(e.currentTarget.getBoundingClientRect())}
+        onClick={e => setAnchor(anchor ? null : getTagAnchor(e.currentTarget))}
       >
         <span className="p-dot" />
         <span>{label}</span>
@@ -43,7 +43,7 @@ function CardControls({ task, lists }: { task: TaskItem; lists: string[] }) {
       </button>
       {anchor && (
         <TagPopover
-          anchorRect={anchor}
+          anchor={anchor}
           currentTag={task.tag}
           allTags={lists.filter(Boolean)}
           getTagColor={getTagColor}

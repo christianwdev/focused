@@ -34,6 +34,23 @@
     }));
   };
   const assert = (ok, message) => { if (!ok) throw new Error(message); };
+  // HTMLElement.click() skips the mousedown which dismisses an open popover.
+  async function mouseClick(selector) {
+    const button = await wait(selector);
+    const at = point(button);
+    assert(button.contains(document.elementFromPoint(at.x, at.y)), 'Obscured button: ' + button.className);
+    let clicked = false;
+    button.addEventListener('click', () => { clicked = true; }, {once:true});
+    mouse('mousePressed', at);
+    mouse('mouseReleased', at);
+    await wait(selector, () => clicked);
+  }
+  async function checkTagToggle(selector) {
+    await mouseClick(selector);
+    await wait('.picker-input');
+    await mouseClick(selector);
+    assert(!find('.picker-input'), 'Second click reopened ' + selector);
+  }
   const fail = error => window.ipc.postMessage('smoke-error: ' + error);
   window.addEventListener('error', event => fail(event.message));
   window.addEventListener('unhandledrejection', event => fail(event.reason));
@@ -127,6 +144,11 @@
     await wait('.inline-substep-item.done');
     await click('.inline-substep-item .substep-check');
     await wait('.inline-substep-item:not(.done)');
+    await checkTagToggle('.project-tag-btn');
+    await click('.project-tag-btn');
+    await wait('.picker-input');
+    await mouseClick('.command-input');
+    assert(!find('.picker-input'), 'Outside click left tag picker open');
     await click('.project-tag-btn');
     await wait('.picker-input');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
@@ -135,6 +157,7 @@
     await click('.task-row-item:first-child [title="Star as priority"]');
     await wait('[title="Unpin priority"]');
     await click('.task-row-item');
+    await checkTagToggle('.editor-props-row .editor-prop-chip');
     await click('.substep-text');
     const editing = await setField('.step-rename','Scrap this');
     editing.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
@@ -162,6 +185,7 @@
     await click('[title="Maximize window"]');
     const longTag=await wait('.board-tag[title="Long project with spaces"] span:nth-child(2)');
     assert(longTag.scrollHeight<=longTag.clientHeight && getComputedStyle(longTag).whiteSpace==='nowrap','Board tag wrapped');
+    await checkTagToggle('.board-tag');
     await click('.board-tag');
     const picker = await wait('.picker-input');
     picker.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));

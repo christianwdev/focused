@@ -12,7 +12,7 @@ import { QuickAddTaskBar } from './checklist/QuickAddTaskBar';
 import { type ChecklistRowUiState, TaskItemSlot } from './checklist/TaskItemSlot';
 import { ChecklistWorkspace, type OpenLibrary } from './LibraryTabs';
 import { ListFilters } from './ListFilters';
-import { TagPopover } from './TagPopover';
+import { getTagAnchor, TagPopover, type TagAnchor } from './TagPopover';
 
 function partitionTasks(tasks: TaskItem[], selectedTag: string | null, lists: string[]) {
   const tagSet = new Set<string>(lists);
@@ -75,7 +75,11 @@ export function ChecklistView({ onOpenLibrary }: { onOpenLibrary: OpenLibrary })
   const [showCompleted, setShowCompleted] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [collapsedSubsteps, setCollapsedSubsteps] = useState<Record<string, boolean>>({});
-  const [tagDropdown, setTagDropdown] = useState<{ taskId: string; rect: DOMRect } | null>(null);
+
+  const [tagDropdown, setTagDropdown] = useState<{ taskId: string; anchor: TagAnchor } | null>(
+    null,
+  );
+
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const timers = useChecklistTimers({
@@ -148,9 +152,13 @@ export function ChecklistView({ onOpenLibrary }: { onOpenLibrary: OpenLibrary })
       onCloseEdit={() => setEditingTaskId(null)}
       onOpenTagPicker={e => {
         e.stopPropagation();
-        const rect = e.currentTarget.getBoundingClientRect();
+        const trigger = e.currentTarget;
 
-        setTagDropdown(cur => (cur?.taskId === task.id ? null : { taskId: task.id, rect }));
+        setTagDropdown(
+          tagDropdown?.taskId === task.id
+            ? null
+            : { taskId: task.id, anchor: getTagAnchor(trigger) },
+        );
       }}
       onToggleSubsteps={() =>
         setCollapsedSubsteps(prev => ({ ...prev, [task.id]: !prev[task.id] }))
@@ -197,7 +205,8 @@ export function ChecklistView({ onOpenLibrary }: { onOpenLibrary: OpenLibrary })
 
       {tagDropdown && tagTarget && (
         <TagPopover
-          anchorRect={tagDropdown.rect}
+          key={tagDropdown.taskId}
+          anchor={tagDropdown.anchor}
           currentTag={tagTarget.tag}
           allTags={allTags}
           getTagColor={getTagColor}

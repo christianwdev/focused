@@ -8,7 +8,7 @@ import { NotePreview } from './checklist/NotePreview';
 import { EditorFooter } from './checklist/EditorFooter';
 import { EditorPropsBar } from './checklist/EditorPropsBar';
 import { EditorStepsSection } from './checklist/EditorStepsSection';
-import { TagPopover } from './TagPopover';
+import { getTagAnchor, TagPopover, type TagAnchor } from './TagPopover';
 
 interface EditorTitleRowProps {
   completed: boolean;
@@ -73,7 +73,7 @@ export function TaskEditorCard({ task, allTags, isRunningThis, onClose }: TaskEd
   const [preview, setPreview] = useState(false);
   const [newStepText, setNewStepText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [tagAnchor, setTagAnchor] = useState<DOMRect | null>(null);
+  const [tagAnchor, setTagAnchor] = useState<TagAnchor | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
@@ -112,7 +112,7 @@ export function TaskEditorCard({ task, allTags, isRunningThis, onClose }: TaskEd
         task={task}
         getTagColor={getTagColor}
         isRunningThis={isRunningThis}
-        onToggleTagPicker={rect => setTagAnchor(cur => (cur ? null : rect))}
+        onToggleTagPicker={trigger => setTagAnchor(tagAnchor ? null : getTagAnchor(trigger))}
         onUpdate={patch => actions.updateTask(task.id, patch)}
         onFocus={() => actions.startTimer(task.id)}
         onPause={actions.pauseTimer}
@@ -120,7 +120,7 @@ export function TaskEditorCard({ task, allTags, isRunningThis, onClose }: TaskEd
 
       {tagAnchor && (
         <TagPopover
-          anchorRect={tagAnchor}
+          anchor={tagAnchor}
           currentTag={task.tag}
           allTags={allTags}
           getTagColor={getTagColor}
