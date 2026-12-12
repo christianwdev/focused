@@ -97,6 +97,13 @@ fn parse_ipc_command(method: &str, args: Value) -> Result<IpcCommand, String> {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum ProjectEdit {
+    Rename {
+        id: String,
+        name: String,
+    },
+    Delete {
+        id: String,
+    },
     Create {
         name: String,
     },

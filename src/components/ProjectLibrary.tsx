@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { ArrowUpRight, FileText, Folder, Inbox, Search } from 'lucide-react';
+import { useProjectMenu, useTaskMenu } from './WorkspaceActions';
+import { Ellipsis, ArrowUpRight, FileText, Folder, Inbox, Search } from 'lucide-react';
 import type { Project } from '../../shared/types';
 import { useFocused } from '../context/FocusedContext';
 import { noteExcerpt, parseTaskNotes } from '../utils/taskNotes';
@@ -21,6 +22,7 @@ function FolderCard({
   onOpen: () => void;
 }) {
   const { state } = useFocused();
+  const menu = useProjectMenu();
   const tasks = state.tasks.filter(task => task.projectId === project.id);
   const done = tasks.filter(task => task.completed).length;
   const notes = tasks.filter(task => parseTaskNotes(task.notes).body.trim()).length;
@@ -29,37 +31,54 @@ function FolderCard({
   const current = project.id === state.selectedProjectId;
 
   return (
-    <button
-      type="button"
-      className="folder-card"
-      aria-pressed={current}
-      onClick={onOpen}
-      style={accent(index)}
-    >
-      <span className="library-row">
-        <span className="folder-icon">
-          <Icon size={21} />
+    <div className="folder-wrap">
+      <button
+        type="button"
+        className="folder-card"
+        onContextMenu={e => menu(e, project)}
+        aria-pressed={current}
+        onClick={onOpen}
+        style={accent(index)}
+      >
+        <span className="library-row">
+          <span className="folder-icon">
+            <Icon size={21} />
+          </span>
+          {current && <span className="current-project">Current</span>}
+          {!project.id && <ArrowUpRight className="folder-arrow" size={17} />}
         </span>
-        {current && <span className="current-project">Current</span>}
-        <ArrowUpRight className="folder-arrow" size={17} />
-      </span>
-      <strong>{project.name}</strong>
-      <span className="library-row folder-counts">
-        {tasks.length - done} open <span>·</span> {done} done <span>·</span> {notes}{' '}
-        {notes === 1 ? 'note' : 'notes'}
-      </span>
-      <span className="library-row folder-progress">
-        <span>
-          <span style={{ width: progress + '%' }} />
+        <strong>{project.name}</strong>
+        <span className="library-row folder-counts">
+          {tasks.length - done} open <span>·</span> {done} done <span>·</span> {notes}{' '}
+          {notes === 1 ? 'note' : 'notes'}
         </span>
-        {progress}%
-      </span>
-    </button>
+        <span className="library-row folder-progress">
+          <span>
+            <span style={{ width: progress + '%' }} />
+          </span>
+          {progress}%
+        </span>
+      </button>
+      {project.id && (
+        <button
+          type="button"
+          className="folder-more icon-btn"
+          aria-label={'Manage ' + project.name}
+          title="Manage project"
+          onClick={e => menu(e, project)}
+          onContextMenu={e => menu(e, project)}
+        >
+          <Ellipsis size={16} />
+        </button>
+      )}
+    </div>
   );
 }
 
 function NoteCards({ query, onEdit }: { query: string; onEdit: (id: string) => void }) {
   const { state } = useFocused();
+
+  const menu = useTaskMenu();
 
   const notes = state.tasks.flatMap(task => {
     const { body } = parseTaskNotes(task.notes);
@@ -91,6 +110,7 @@ function NoteCards({ query, onEdit }: { query: string; onEdit: (id: string) => v
           type="button"
           key={task.id}
           className="folder-card note-card"
+          onContextMenu={e => menu(e, task, () => onEdit(task.id))}
           style={accent(index)}
           onClick={() => onEdit(task.id)}
         >

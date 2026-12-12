@@ -1,3 +1,4 @@
+import { useTaskMenu } from '../WorkspaceActions';
 import type React from 'react';
 import {
   Check,
@@ -180,6 +181,7 @@ export function TaskRow({
   onConfirmDelete,
 }: TaskRowProps) {
   const { state, actions } = useFocused();
+  const menu = useTaskMenu();
   const parsedNotes = parseTaskNotes(task.notes);
   const firstNoteLine = parsedNotes.body.split(/\r?\n/).find(l => l.trim()) ?? '';
   const doneStepsCount = parsedNotes.steps.filter(s => s.done).length;
@@ -208,6 +210,10 @@ export function TaskRow({
       ref={setRowRef}
       onPointerDown={onPointerDown}
       className={rowClass}
+      onContextMenu={e => {
+        if (e.target instanceof Element && !e.target.closest('input,textarea'))
+          menu(e, task, onEditClick);
+      }}
       role="presentation"
       onClick={event => {
         if (

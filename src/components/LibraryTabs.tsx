@@ -1,3 +1,4 @@
+import { useProjectMenu } from './WorkspaceActions';
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Folder, Inbox, Folders, FileText } from 'lucide-react';
 import { useFocused } from '../context/FocusedContext';
@@ -37,6 +38,7 @@ export function LibraryTabs({ page, onOpen }: { page: WorkspacePage; onOpen: Ope
 
 export function ProjectSwitcher({ onOpen }: { onOpen: OpenLibrary }) {
   const { state, actions, openTasks } = useFocused();
+  const menu = useProjectMenu();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -112,6 +114,11 @@ export function ProjectSwitcher({ onOpen }: { onOpen: OpenLibrary }) {
         }
         aria-expanded={open}
         aria-controls={open ? 'project-options' : undefined}
+        onContextMenu={e => {
+          const project = state.projects.find(p => p.id === state.selectedProjectId);
+
+          if (project) menu(e, project);
+        }}
         value={state.selectedProjectId}
         onClick={() => setOpen(v => !v)}
       >
@@ -131,6 +138,7 @@ export function ProjectSwitcher({ onOpen }: { onOpen: OpenLibrary }) {
                 className="picker-option"
                 aria-current={p.id === state.selectedProjectId}
                 title={p.name}
+                onContextMenu={e => menu(e, p)}
                 onClick={async () => {
                   close();
 

@@ -1,3 +1,5 @@
+import { Pin, PinOff, Maximize2 } from 'lucide-react';
+import { useActionMenu } from './ActionMenu';
 import { useEffect, useRef, useState } from 'react';
 import type { TaskItem } from '../../shared/types';
 import { useFocused } from '../context/FocusedContext';
@@ -25,6 +27,8 @@ export function CompactChecklist() {
   const [completingIds, setCompletingIds] = useState<Record<string, boolean>>({});
   const edits = usePendingEdits();
   const cardRef = useRef<HTMLDivElement | null>(null);
+
+  const menu = useActionMenu();
 
   const activeTask =
     state.tasks.find(t => !t.completed && t.id === state.timer.activeTaskId) ?? null;
@@ -100,7 +104,19 @@ export function CompactChecklist() {
   }
 
   return (
-    <div className="hud-mini-frame">
+    <div
+      className="hud-mini-frame"
+      onContextMenu={e =>
+        menu(e, [
+          { label: 'Expand', icon: Maximize2, run: triggerExpand },
+          {
+            label: state.settings.alwaysOnTop ? 'Unpin' : 'Pin',
+            icon: state.settings.alwaysOnTop ? PinOff : Pin,
+            run: () => actions.updateSettings({ alwaysOnTop: !state.settings.alwaysOnTop }),
+          },
+        ])
+      }
+    >
       <div ref={cardRef} className={`hud-mini-card ${modeClass} ${drawerAttachClass}`}>
         <MiniHeroBar
           activeTask={activeTask}

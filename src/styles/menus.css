@@ -1,0 +1,112 @@
+.folder-wrap {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+.folder-wrap .folder-card {
+  width: 100%;
+}
+.folder-more {
+  position: absolute;
+  right: 17px;
+  top: 24px;
+  width: 32px;
+  height: 32px;
+}
+.narrow-workspace .folder-more {
+  top: 8px;
+  right: 10px;
+}
+.narrow-workspace .folder-wrap strong {
+  padding-right: 30px;
+}
+.action-menu,
+.project-dialog {
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  background: #16181f;
+  box-shadow:
+    var(--inner-light),
+    0 14px 36px rgb(0 0 0 / 52%);
+  border-radius: 12px;
+}
+.action-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 178px;
+  max-width: calc(100vw - 10px);
+  max-height: calc(100vh - 10px);
+  overflow: auto;
+  padding: 5px;
+}
+.action-menu button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  border-radius: 7px;
+  padding: 8px 10px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  color: #d8dce5;
+}
+.action-menu svg {
+  color: #9ba5b9;
+}
+.action-menu button:hover:enabled,
+.action-menu button:focus-visible {
+  background: var(--surface-active);
+  outline: none;
+}
+.action-menu .danger,
+.action-menu .danger svg,
+.project-dialog [role='alert'] {
+  color: var(--crimson-bright);
+}
+.action-menu button:disabled {
+  opacity: 0.4;
+}
+.project-dialog {
+  margin: auto;
+  width: min(346px, calc(100% - 32px));
+  padding: 20px;
+  border-radius: 17px;
+}
+.project-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+.project-dialog form {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.project-dialog h2 {
+  font: 600 17px/1.35 var(--font-display);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.project-dialog p {
+  font-size: 13px;
+  color: #b5bbca;
+  line-height: 1.55;
+}
+.project-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-top: 4px;
+}
+.project-dialog input {
+  width: 100%;
+}
+@media (max-height: 120px) {
+  .action-menu {
+    display: flex;
+    padding: 3px;
+  }
+  .action-menu button {
+    padding: 6px 10px;
+    justify-content: center;
+  }
+}

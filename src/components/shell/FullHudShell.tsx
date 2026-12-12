@@ -3,7 +3,9 @@ import type { WorkspacePage } from '../LibraryTabs';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { ProjectBoard } from '../ProjectBoard';
 import type React from 'react';
-import { X } from 'lucide-react';
+import { useActionMenu } from '../ActionMenu';
+import { ProjectActions } from '../WorkspaceActions';
+import { FileText, Folders, Pin, PinOff, Settings, X } from 'lucide-react';
 import type { AppState } from '../../../shared/types';
 import { useFocused } from '../../context/FocusedContext';
 import type { MorphState } from '../../hooks/useWindowMorph';
@@ -99,6 +101,34 @@ interface FullHudShellProps {
   setFocusMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
+function useWindowMenu(
+  setPage: (page: WorkspacePage) => void,
+  setSettingsTab: FullHudShellProps['setSettingsTab'],
+) {
+  const menu = useActionMenu();
+  const { state, actions } = useFocused();
+
+  return (e: React.MouseEvent) => {
+    if (
+      !(e.target instanceof Element) ||
+      e.target.closest('input,textarea,select,[contenteditable],dialog,.overlay-backdrop')
+    )
+      return;
+    const pinned = state.settings.alwaysOnTop;
+
+    menu(e, [
+      { label: 'Projects', icon: Folders, run: () => setPage('projects') },
+      { label: 'Notes', icon: FileText, run: () => setPage('notes') },
+      {
+        label: pinned ? 'Unpin window' : 'Pin on top',
+        icon: pinned ? PinOff : Pin,
+        run: () => actions.updateSettings({ alwaysOnTop: !pinned }),
+      },
+      { label: 'Settings', icon: Settings, run: () => setSettingsTab('general') },
+    ]);
+  };
+}
+
 export function FullHudShell({
   tab,
   settingsTab,
@@ -122,6 +152,7 @@ export function FullHudShell({
 
   const { maximized, expanded, toggleMaximize } = useWindowSize();
   const [page, setPage] = useState<WorkspacePage>('board');
+  const onContextMenu = useWindowMenu(setPage, setSettingsTab);
   const locked = state.lockdown.active;
   const running = state.timer.running;
   const modeClass = getModeClass(locked, running);
@@ -162,7 +193,7 @@ export function FullHudShell({
   );
 
   return (
-    <div className={layout.stageClass}>
+    <div className={layout.stageClass} onContextMenu={onContextMenu}>
       <div className={layout.cardClass} style={layout.cardStyle}>
         <div className={layout.fullLayerClass}>
           <div
@@ -189,12 +220,14 @@ export function FullHudShell({
               onMinimizeToTray={actions.minimizeToTray}
             />
 
-            <ProjectBoard
-              page={page}
-              setPage={setPage}
-              checklist={expanded ? null : checklist}
-              settingsOpen={settingsTab !== null}
-            />
+            <ProjectActions onBoard={() => setPage('board')}>
+              <ProjectBoard
+                page={page}
+                setPage={setPage}
+                checklist={expanded ? null : checklist}
+                settingsOpen={settingsTab !== null}
+              />
+            </ProjectActions>
             {toast && (
               <div className={`toast ${toast.kind}`}>
                 <span>{toast.text}</span>
