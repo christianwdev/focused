@@ -35,9 +35,10 @@
   };
   const assert = (ok, message) => { if (!ok) throw new Error(message); };
   // HTMLElement.click() skips the mousedown which dismisses an open popover.
-  async function mouseClick(selector) {
+  async function mouseClick(selector, xFraction = .5) {
     const button = await wait(selector);
-    const at = point(button);
+    const rect = button.getBoundingClientRect();
+    const at = {x:rect.left+rect.width*xFraction, y:rect.top+rect.height/2};
     assert(button.contains(document.elementFromPoint(at.x, at.y)), 'Obscured button: ' + button.className);
     let clicked = false;
     button.addEventListener('click', () => { clicked = true; }, {once:true});
@@ -109,6 +110,23 @@
       return;
     }
 
+    const switcher = await wait('button.project-select');
+    const press = (el,key) => el.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+    await mouseClick('.project-select');
+    const inbox = await wait('.project-options [aria-current=true]', el=>el===document.activeElement);
+    assert(inbox.value==='' && find('.project-links'), 'Missing Inbox or library shortcuts');
+    await mouseClick('.project-select');
+    assert(!find('.project-menu'), 'Second click reopened project switcher');
+    press(switcher,'ArrowDown');
+    const selectedProject = await wait('.project-options [aria-current=true]', el=>el===document.activeElement);
+    press(selectedProject,'End');
+    assert(document.activeElement===find('.project-links [aria-label="Notes"]'), 'Cannot reach Notes by keyboard');
+    press(document.activeElement,'Escape');
+    await wait('.project-select[aria-expanded=false]',el=>el===document.activeElement);
+    await mouseClick('.project-select');
+    await wait('.project-menu');
+    await mouseClick('.command-input',.95);
+    assert(!find('.project-menu'), 'Outside click left project switcher open');
     const tag = await wait('.project-tag-btn .tag-text');
     assert(tag.clientWidth > 0 && tag.scrollHeight <= tag.clientHeight && getComputedStyle(tag).whiteSpace === 'nowrap', 'Long tag wrapped');
     const filters = await wait('.project-filter-strip');
@@ -263,16 +281,21 @@
     await submit('.command-input','Second note');
     await wait('.task-name-wrap',el=>el.textContent==='Second note');
     const launch = find('.project-select').value;
-    await click('.checklist-workspace button:last-child');
+    await click('.project-select');
+    await click('.project-links [aria-label="Notes"]');
     await setField('[aria-label="Search notes"]','Release notes');
     await click('.note-card');
     await wait('.editor-notes-pad',el=>el.value.includes('Release notes'));
     await click('.editor-footer-actions .btn-primary');
     await click('.current-board');
     await wait('.project-select',el=>el.value===launch);
-    await click('.checklist-workspace button:first-of-type');
-    await submit('[aria-label="New project"]','Studio');
-    const studio = (await wait('.project-select',el=>el.selectedOptions[0].textContent==='Studio')).value;
+    await click('.project-select');
+    await click('.project-links [aria-label="Projects"]');
+    const studioName = 'Studio tasks and research';
+    await submit('[aria-label="New project"]',studioName);
+    const studioLabel = await wait('.project-select .tag-text',el=>el.textContent===studioName);
+    const studio = find('.project-select').value;
+    assert(studioLabel.scrollHeight<=studioLabel.clientHeight && find('.nav-bar').scrollWidth<=find('.nav-bar').clientWidth+1,'Long project name broke navigation');
     await click('.list-create');
     await submit('[aria-label="New list"]','Design queue');
     await wait('.pending-tag-pill .tag-text',el=>el.textContent==='Design queue');
@@ -285,14 +308,16 @@
     await click('.task-row-item');
     await setField('.editor-footer [aria-label="Move to project"]',launch);
     await wait('.empty-state');
-    await setField('.project-select',launch);
-    await wait('.checklist-project span',el=>el.textContent==='Launch');
+    await mouseClick('.project-select');
+    await click('.project-options button[value="'+launch+'"]');
+    await wait('.project-select .tag-text',el=>el.textContent==='Launch');
     await wait('.project-filter-strip .tag-text[title="Unsorted"]');
     await click('.project-filter-strip .chip:nth-child(2)');
     await wait('.project-filter-strip .chip:nth-child(2)[aria-pressed=true]');
     await wait('.task-name-wrap',el=>el.textContent==='Draw icons');
     assert(document.querySelectorAll('.task-row-item').length===1,'Unsorted must exclude tagged tasks');
-    await setField('.project-select','');
+    await click('.project-select');
+    await click('.project-options button[value=""]');
     await wait('.daily-pill');
     assert(![...document.querySelectorAll('.project-filter-strip .tag-text')].some(el=>el.textContent==='In review'),'Tag leaked between projects');
     await click('.nav-item:nth-child(2)');

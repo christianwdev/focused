@@ -543,7 +543,7 @@
 .nav-bar {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: 6px 12px 0;
   border-bottom: 1px solid var(--hairline);
   flex-shrink: 0;

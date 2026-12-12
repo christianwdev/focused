@@ -1,6 +1,85 @@
-.checklist-workspace,
-.checklist-project,
-.checklist-workspace button,
+.nav-bar:has(.project-menu) {
+  z-index: 25;
+}
+.project-select {
+  width: 100%;
+  min-width: 0;
+  padding: 0 4px;
+  gap: 5px;
+}
+.project-select svg,
+.project-menu svg,
+.project-select .nav-pill {
+  flex: none;
+}
+.project-caret {
+  color: var(--text-secondary);
+  transition: transform 0.16s ease;
+}
+.project-select[aria-expanded='true'] .project-caret {
+  transform: rotate(180deg);
+}
+.project-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 12px;
+  width: min(246px, 100% - 24px);
+  display: flex;
+  flex-direction: column;
+  max-height: min(360px, 100vh - 155px);
+  background: #15171e;
+  border: 1px solid var(--border-strong);
+  border-radius: 13px;
+  box-shadow:
+    var(--inner-light),
+    0 14px 38px rgb(0 0 0 / 48%);
+  padding: 5px;
+  animation: drawerReveal 0.14s ease-out;
+}
+.project-options {
+  overflow-y: auto;
+}
+.project-menu button {
+  display: flex;
+  align-items: center;
+  padding: 9px 10px;
+  gap: 9px;
+  border-radius: 8px;
+  color: #bfc6d3;
+  font-size: 12px;
+  font-weight: 500;
+}
+.project-menu button:hover,
+.project-menu button:focus-visible,
+.project-menu button[aria-current='true'] {
+  color: var(--text);
+  background: var(--surface-active);
+}
+.project-menu button:focus-visible {
+  outline: 1px solid var(--border-strong);
+  outline-offset: -1px;
+}
+.project-menu button[aria-current='true'] svg:last-child {
+  margin-left: auto;
+  color: var(--mint);
+}
+.project-links {
+  display: flex;
+  border-top: 1px solid var(--border);
+  margin-top: 5px;
+  padding-top: 4px;
+}
+.project-links button {
+  flex: 1;
+  justify-content: center;
+  gap: 6px;
+}
+.project-links button:first-child svg {
+  color: #b69afa;
+}
+.project-links button:last-child svg {
+  color: #80b9ff;
+}
 .list-filters,
 .list-create,
 .list-more {
@@ -9,49 +88,6 @@
   gap: 7px;
   min-width: 0;
 }
-.checklist-workspace {
-  gap: 2px;
-  padding-inline: 2px;
-  margin-block: -3px -1px;
-}
-.checklist-project {
-  position: relative;
-  max-width: calc(100% - 74px);
-  margin-right: auto;
-  font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  padding: 3px 4px 3px 1px;
-  border-radius: 7px;
-}
-.checklist-project svg {
-  flex: none;
-  color: var(--text-muted);
-}
-.checklist-project svg:first-child {
-  color: #b4bcce;
-}
-.checklist-project span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.checklist-project select {
-  position: absolute;
-  inset: 0;
-  color-scheme: dark;
-  opacity: 0;
-  height: 100%;
-  cursor: pointer;
-}
-.checklist-project:hover svg {
-  color: var(--text);
-}
-.checklist-project:focus-within {
-  outline: 1px solid var(--mint);
-}
-.checklist-workspace button,
 .list-create,
 .list-more {
   flex: none;
@@ -63,7 +99,6 @@
   height: 29px;
   min-width: 29px;
 }
-.checklist-workspace button:hover,
 .list-create:hover,
 .list-more:hover,
 .list-more[aria-expanded='true'] {
@@ -280,16 +315,12 @@
   min-height: min(18vh, 180px);
 }
 @media (pointer: coarse) {
-  .checklist-project {
-    max-width: calc(100% - 90px);
-  }
-  .checklist-workspace button,
   .list-create,
   .list-more {
     min-width: 40px;
   }
-  .checklist-workspace button,
-  .checklist-project,
+  .nav-item,
+  .project-menu button,
   .list-filters .chip,
   .list-more,
   .list-options .picker-option,

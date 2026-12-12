@@ -549,9 +549,3 @@
 .task-row-item {
   cursor: pointer;
 }
-
-.project-select {
-  min-width: 0;
-  width: 100%;
-  text-overflow: ellipsis;
-}

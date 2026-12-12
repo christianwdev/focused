@@ -151,10 +151,11 @@ export function FullHudShell({
         locked={locked}
         activeGuardsCount={m.activeGuardsCount}
         onSelectTab={setTab}
+        onOpenLibrary={setPage}
       />
       <div className="content-area">
         <div key={tab} className="tab-stage">
-          <TabContent tab={tab} onOpenLibrary={setPage} />
+          <TabContent tab={tab} />
         </div>
       </div>
     </>
