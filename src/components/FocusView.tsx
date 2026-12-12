@@ -1,4 +1,6 @@
-import { Pause, Play, RotateCcw, Shield, Square } from 'lucide-react';
+import { ChoiceMenu } from './ChoiceMenu';
+import { getTagColor } from '../utils/tags';
+import { ChevronDown, Pause, Play, RotateCcw, Shield, Square } from 'lucide-react';
 import { useFocused } from '../context/FocusedContext';
 import { formatClock, formatDurationCompact } from '../utils/format';
 import { FocusStatsSection } from './focus/FocusStatsSection';
@@ -9,24 +11,31 @@ function FocusPicker() {
   const { state, actions, openTasks } = useFocused();
   const selected = state.tasks.find(t => !t.completed && t.id === state.timer.activeTaskId);
 
+  const tasks =
+    selected && (selected.projectId ?? '') !== state.selectedProjectId
+      ? [selected, ...openTasks]
+      : openTasks;
+
   return (
-    <select
-      className="select-input focus-select-full"
-      aria-label="Active focus task"
+    <ChoiceMenu
+      label="Active focus task"
+      className="focus-select-full"
       value={selected?.id ?? ''}
-      onChange={e => actions.setTimerConfig({ activeTaskId: e.target.value || null })}
+      options={[
+        { id: '', label: 'General focus', icon: <span className="p-dot general-dot" /> },
+        ...tasks.map(t => ({
+          id: t.id,
+          label: t.title,
+          detail: t.projectId === state.selectedProjectId ? t.tag : 'Other project',
+          icon: <span className="p-dot" style={{ background: getTagColor(t.tag) }} />,
+        })),
+      ]}
+      onChange={id => actions.setTimerConfig({ activeTaskId: id || null })}
     >
-      <option value="">General focus</option>
-      {selected && selected.projectId !== state.selectedProjectId && (
-        <option value={selected.id}>Other project · {selected.title}</option>
-      )}
-      {openTasks.map(t => (
-        <option key={t.id} value={t.id}>
-          {t.tag ? `[${t.tag}] ` : ''}
-          {t.title}
-        </option>
-      ))}
-    </select>
+      <span className="p-dot" style={{ background: getTagColor(selected?.tag ?? '') }} />
+      <span className="tag-text">{selected?.title ?? 'General focus'}</span>
+      <ChevronDown size={15} />
+    </ChoiceMenu>
   );
 }
 

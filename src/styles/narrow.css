@@ -234,10 +234,16 @@
   min-width: 0;
   flex: 1;
 }
-.narrow-workspace .project-tools:has(.project-field) h1 {
-  display: none;
+.narrow-workspace .project-tools[data-mode] h1 {
+  opacity: 0;
+  transform: translateX(-8px);
+  pointer-events: none;
+}
+.narrow-workspace .project-tools:has([role='status']) {
+  margin-bottom: 24px;
 }
 .narrow-workspace .project-field {
+  width: 100%;
   max-width: none;
 }
 .narrow-workspace .library-grid {

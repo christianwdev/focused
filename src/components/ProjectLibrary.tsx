@@ -189,11 +189,11 @@ function ProjectTools({
   }, [mode]);
 
   return (
-    <div className="library-tools project-tools">
+    <div className="library-tools project-tools" data-mode={mode}>
       <h1>
         Projects <span>{state.projects.length}</span>
       </h1>
-      {mode ? (
+      {mode && (
         <form
           className="project-field"
           onSubmit={async e => {
@@ -234,30 +234,31 @@ function ProjectTools({
             <X size={16} />
           </button>
         </form>
-      ) : (
-        <>
-          <button
-            ref={searchButton}
-            type="button"
-            className="icon-btn"
-            aria-label="Search projects"
-            title="Search projects"
-            onClick={() => setMode('search')}
-          >
-            <Search size={17} />
-          </button>
-          <button
-            ref={createButton}
-            aria-label="New project"
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setMode('create')}
-          >
-            <Plus size={15} />
-            New project
-          </button>
-        </>
       )}
+      <div className="project-actions" aria-hidden={!!mode}>
+        <button
+          ref={searchButton}
+          disabled={!!mode}
+          type="button"
+          className="icon-btn"
+          aria-label="Search projects"
+          title="Search projects"
+          onClick={() => setMode('search')}
+        >
+          <Search size={17} />
+        </button>
+        <button
+          ref={createButton}
+          disabled={!!mode}
+          aria-label="New project"
+          type="button"
+          className="btn btn-primary"
+          onClick={() => setMode('create')}
+        >
+          <Plus size={15} />
+          New project
+        </button>
+      </div>
       {duplicate && <span role="status">Name already in use</span>}
     </div>
   );
