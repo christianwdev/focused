@@ -4,6 +4,7 @@ import type { TaskItem } from '../../shared/types';
 import { useFocused } from '../context/FocusedContext';
 import { useTaskEditorState } from '../hooks/useTaskEditorState';
 import { getTagColor } from '../utils/tags';
+import { NotePreview } from './checklist/NotePreview';
 import { EditorFooter } from './checklist/EditorFooter';
 import { EditorPropsBar } from './checklist/EditorPropsBar';
 import { EditorStepsSection } from './checklist/EditorStepsSection';
@@ -69,6 +70,7 @@ interface TaskEditorCardProps {
 export function TaskEditorCard({ task, allTags, isRunningThis, onClose }: TaskEditorCardProps) {
   const { actions } = useFocused();
   const editor = useTaskEditorState(task, patch => actions.updateTask(task.id, patch));
+  const [preview, setPreview] = useState(false);
   const [newStepText, setNewStepText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [tagAnchor, setTagAnchor] = useState<DOMRect | null>(null);
@@ -81,7 +83,7 @@ export function TaskEditorCard({ task, allTags, isRunningThis, onClose }: TaskEd
 
     el.style.height = 'auto';
     el.style.height = `${String(Math.max(52, Math.min(220, el.scrollHeight)))}px`;
-  }, [editor.body]);
+  }, [editor.body, preview]);
 
   const handleDelete = async () => {
     onClose();
@@ -130,18 +132,33 @@ export function TaskEditorCard({ task, allTags, isRunningThis, onClose }: TaskEd
         />
       )}
 
-      <textarea
-        ref={textareaRef}
-        className="editor-notes-pad"
-        aria-label="Task notes"
-        placeholder="Notes, links, or quick brain dump..."
-        value={editor.body}
-        onChange={e => {
-          editor.setBody(e.target.value);
-          editor.persistNotes(e.target.value, editor.steps, false);
-        }}
-        onBlur={() => editor.persistNotes(editor.body, editor.steps, true)}
-      />
+      <div className="row-between note-toolbar">
+        <span>Notes</span>
+        <button
+          type="button"
+          className="btn btn-sm"
+          aria-pressed={preview}
+          onClick={() => setPreview(v => !v)}
+        >
+          {preview ? 'Edit Markdown' : 'Preview Markdown'}
+        </button>
+      </div>
+      {preview ? (
+        <NotePreview body={editor.body} />
+      ) : (
+        <textarea
+          ref={textareaRef}
+          className="editor-notes-pad"
+          aria-label="Task notes"
+          placeholder="Write Markdown…"
+          value={editor.body}
+          onChange={e => {
+            editor.setBody(e.target.value);
+            editor.persistNotes(e.target.value, editor.steps, false);
+          }}
+          onBlur={() => editor.persistNotes(editor.body, editor.steps, true)}
+        />
+      )}
 
       <EditorStepsSection
         steps={editor.steps}
