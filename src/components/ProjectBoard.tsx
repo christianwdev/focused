@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronLeft, Folder, Minimize2, Plus } from 'lucide-react';
+import { Check, ChevronLeft, Folder, Plus } from 'lucide-react';
 import type { Project, TaskItem } from '../../shared/types';
 import { useFocused } from '../context/FocusedContext';
 import { getTagColor } from '../utils/tags';
@@ -197,9 +197,9 @@ function BoardLists({ project, onEdit }: { project: Project; onEdit: (id: string
   );
 }
 
-export function ProjectBoard({ onExit }: { onExit: () => void }) {
+export function ProjectBoard() {
   const { state, actions } = useFocused();
-  const [overview, setOverview] = useState(true);
+  const [overview, setOverview] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const project = state.projects.find(p => p.id === state.selectedProjectId);
   const task = state.tasks.find(t => t.id === editing);
@@ -211,13 +211,12 @@ export function ProjectBoard({ onExit }: { onExit: () => void }) {
 
       if (editing) setEditing(null);
       else if (!showFolders) setOverview(true);
-      else onExit();
     };
 
     window.addEventListener('keydown', key);
 
     return () => window.removeEventListener('keydown', key);
-  }, [editing, onExit, showFolders]);
+  }, [editing, showFolders]);
 
   return (
     <main className="board">
@@ -229,10 +228,6 @@ export function ProjectBoard({ onExit }: { onExit: () => void }) {
           </button>
         )}
         <h1>{showFolders ? 'Projects' : project.name}</h1>
-        <button type="button" className="btn" onClick={onExit}>
-          <Minimize2 size={14} />
-          Back to checklist
-        </button>
       </header>
       {showFolders ? (
         <div className="folder-grid">

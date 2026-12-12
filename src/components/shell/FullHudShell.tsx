@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useWindowSize } from '../../hooks/useWindowSize';
 import { ProjectBoard } from '../ProjectBoard';
 import type React from 'react';
 import { X } from 'lucide-react';
@@ -118,27 +118,59 @@ export function FullHudShell({
     onSetViewMode,
   } = useFocused();
 
-  const [board, setBoard] = useState(false);
-
-  const changeBoard = async (open: boolean) => {
-    setFocusMenuOpen(false);
-    setBoard(await actions.setBoard(open));
-  };
-
-  if (board) return <ProjectBoard onExit={() => changeBoard(false)} />;
+  const { maximized, expanded, toggleMaximize } = useWindowSize();
   const locked = state.lockdown.active;
   const running = state.timer.running;
   const modeClass = getModeClass(locked, running);
   const layout = computeMorphLayout(morph, modeClass);
   const m = computeHudMetrics(state);
 
+  const checklist = (
+    <>
+      <FocusStrip
+        openTasks={openTasks}
+        activeTask={m.activeTask}
+        running={running}
+        ribbonClock={m.ribbonClock}
+        workedSecondsToday={m.todayWorked}
+        dailyGoalMinutes={state.settings.dailyGoalMinutes}
+        goalPct={m.goalPct}
+        menuOpen={focusMenuOpen}
+        onToggleMenu={() => setFocusMenuOpen(v => !v)}
+        onCloseMenu={() => setFocusMenuOpen(false)}
+        onSelectTask={taskId => actions.setTimerConfig({ activeTaskId: taskId })}
+        onToggleTimer={onToggleTimer}
+      />
+      <NavBar
+        tab={tab}
+        remainingTasksCount={openTasks.length}
+        running={running}
+        locked={locked}
+        activeGuardsCount={m.activeGuardsCount}
+        onSelectTab={setTab}
+      />
+      <div className="content-area">
+        <div key={tab} className="tab-stage">
+          <TabContent tab={tab} />
+        </div>
+      </div>
+    </>
+  );
+
   return (
     <div className={layout.stageClass}>
       <div className={layout.cardClass} style={layout.cardStyle}>
         <div className={layout.fullLayerClass}>
-          <div className={`app-shell ${modeClass}`} style={layout.shellStyle}>
+          <div
+            className={`app-shell ${modeClass} ${maximized ? 'maximized' : ''}`}
+            style={layout.shellStyle}
+          >
             <Titlebar
-              onBoard={() => changeBoard(true)}
+              maximized={maximized}
+              onMaximize={() => {
+                setFocusMenuOpen(false);
+                toggleMaximize();
+              }}
               locked={locked}
               running={running}
               alwaysOnTop={state.settings.alwaysOnTop}
@@ -153,30 +185,7 @@ export function FullHudShell({
               onMinimizeToTray={actions.minimizeToTray}
             />
 
-            <FocusStrip
-              openTasks={openTasks}
-              activeTask={m.activeTask}
-              running={running}
-              ribbonClock={m.ribbonClock}
-              workedSecondsToday={m.todayWorked}
-              dailyGoalMinutes={state.settings.dailyGoalMinutes}
-              goalPct={m.goalPct}
-              menuOpen={focusMenuOpen}
-              onToggleMenu={() => setFocusMenuOpen(v => !v)}
-              onCloseMenu={() => setFocusMenuOpen(false)}
-              onSelectTask={taskId => actions.setTimerConfig({ activeTaskId: taskId })}
-              onToggleTimer={onToggleTimer}
-            />
-
-            <NavBar
-              tab={tab}
-              remainingTasksCount={openTasks.length}
-              running={running}
-              locked={locked}
-              activeGuardsCount={m.activeGuardsCount}
-              onSelectTab={setTab}
-            />
-
+            {expanded ? <ProjectBoard /> : checklist}
             {toast && (
               <div className={`toast ${toast.kind}`}>
                 <span>{toast.text}</span>
@@ -185,12 +194,6 @@ export function FullHudShell({
                 </button>
               </div>
             )}
-
-            <div className="content-area">
-              <div key={tab} className="tab-stage">
-                <TabContent tab={tab} />
-              </div>
-            </div>
 
             {settingsTab && (
               <SettingsModal initialTab={settingsTab} onClose={() => setSettingsTab(null)} />

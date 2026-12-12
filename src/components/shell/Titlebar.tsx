@@ -1,9 +1,10 @@
-import { PanelsTopLeft, Cloud, Lock, Minimize2, Minus, Pin, PinOff, Settings } from 'lucide-react';
+import { Square, Copy, Cloud, Lock, Minimize2, Minus, Pin, PinOff, Settings } from 'lucide-react';
 import type { SyncConfig } from '../../../shared/types';
 import type { SyncStatus } from '../../utils/syncClient';
 
 interface TitlebarProps {
-  onBoard: () => void;
+  maximized: boolean;
+  onMaximize: () => void;
   locked: boolean;
   running: boolean;
   alwaysOnTop: boolean;
@@ -48,7 +49,8 @@ function getSyncIconColor(
 }
 
 export function Titlebar({
-  onBoard,
+  maximized,
+  onMaximize,
   locked,
   running,
   alwaysOnTop,
@@ -84,9 +86,6 @@ export function Titlebar({
       </div>
 
       <div className="titlebar-controls">
-        <button className="icon-btn" type="button" title="Full-screen projects" onClick={onBoard}>
-          <PanelsTopLeft size={13} />
-        </button>
         <button
           type="button"
           className={`icon-btn ${isSynced ? 'active' : ''}`}
@@ -127,6 +126,14 @@ export function Titlebar({
           title="Hide to system tray (keeps running)"
         >
           <Minus size={13} />
+        </button>
+        <button
+          className="icon-btn"
+          type="button"
+          title={maximized ? 'Restore window' : 'Maximize window'}
+          onClick={onMaximize}
+        >
+          {maximized ? <Copy size={12} /> : <Square size={12} />}
         </button>
       </div>
     </div>

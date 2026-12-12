@@ -191,7 +191,7 @@ export interface AgentApiStatus {
 
 export interface FocusedAPI {
   editProject: (edit: ProjectEdit) => Promise<AppState>;
-  setBoard: (open: boolean) => Promise<boolean>;
+  maximizeWindow: (maximized?: boolean) => Promise<boolean>;
   getState: () => Promise<AppState>;
   onStateUpdate: (callback: (state: AppState) => void) => () => void;
 
