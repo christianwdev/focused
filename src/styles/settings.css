@@ -625,3 +625,16 @@
 .prefs-row-head {
   width: 100%;
 }
+
+.agent-api-field {
+  width: 100%;
+  min-width: 0;
+  font: 11px var(--font-mono);
+  user-select: text;
+}
+
+.agent-api-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

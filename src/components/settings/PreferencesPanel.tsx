@@ -1,5 +1,6 @@
 import { FolderOpen, Power } from 'lucide-react';
 import type { AppSettings } from '../../../shared/types';
+import { AgentApiPanel } from './AgentApiPanel';
 
 const GOAL_PRESETS = [120, 180, 240, 360, 480] as const;
 
@@ -91,6 +92,8 @@ export function PreferencesPanel({
           ))}
         </div>
       </div>
+
+      <AgentApiPanel />
 
       <div className="prefs-shortcuts">
         <div className="prefs-section-label">Keyboard shortcuts</div>

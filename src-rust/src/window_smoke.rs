@@ -28,6 +28,7 @@ fn desktop_workflows() {
     let (window, hwnd) =
         build_main_window(&event_loop, initial.settings.view_mode, true, 1.0, false);
     let state = Arc::new(Mutex::new(initial));
+    let mut agent_api = agent_api::AgentApi::new(0);
     let webview = build_webview(&window, proxy.clone());
     let (drawer_window, drawer_hwnd) = build_mini_drawer_window(&window, &event_loop, true, 1.0);
     let drawer_webview = build_mini_drawer_webview(&drawer_window, proxy.clone());
@@ -70,6 +71,7 @@ fn desktop_workflows() {
                 return;
             }
             IpcCommand::StateGet
+            | IpcCommand::AgentApi(_)
             | IpcCommand::WindowGetMiniPlacement
             | IpcCommand::WindowSetMiniExpanded(_)
             | IpcCommand::TasksUpdate(_)
@@ -81,6 +83,7 @@ fn desktop_workflows() {
             other => panic!("unexpected smoke test command {other:?}"),
         }
         let mut ctx = ShellContext {
+            agent_api: &mut agent_api,
             state: &state,
             window: &window,
             hwnd,

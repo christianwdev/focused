@@ -83,11 +83,22 @@ fn parse_ipc_command(method: &str, args: Value) -> Result<IpcCommand, String> {
         "window:drag" => Ok(IpcCommand::WindowDrag),
         "app:quit" => Ok(IpcCommand::AppQuit(decode_args(method, args)?)),
         "app:open-data-folder" => Ok(IpcCommand::AppOpenDataFolder),
+        "agent-api:control" => Ok(IpcCommand::AgentApi(decode_args(method, args)?)),
         "sync:get-config" => Ok(IpcCommand::SyncGetConfig),
         "sync:set-config" => Ok(IpcCommand::SyncSetConfig(decode_args(method, args)?)),
         "state:apply-sync" => Ok(IpcCommand::StateApplySync(decode_args(method, args)?)),
         other => Err(format!("unknown IPC method '{other}'")),
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentApiAction {
+    Status,
+    Enable,
+    Disable,
+    Reveal,
+    Rotate,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -342,6 +353,7 @@ pub enum IpcCommand {
     AppQuit(QuitAppArgs),
     AppOpenDataFolder,
 
+    AgentApi(AgentApiAction),
     SyncGetConfig,
     SyncSetConfig(SetSyncConfigArgs),
     StateApplySync(ApplySyncedStateArgs),
