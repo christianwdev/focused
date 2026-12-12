@@ -204,7 +204,19 @@ export function TaskRow({
   };
 
   return (
-    <div ref={setRowRef} onPointerDown={onPointerDown} className={rowClass}>
+    <div
+      ref={setRowRef}
+      onPointerDown={onPointerDown}
+      className={rowClass}
+      role="presentation"
+      onClick={event => {
+        if (
+          event.target instanceof Element &&
+          !event.target.closest('button,input,textarea,select,a,.drag-grip,.inline-substeps-tree')
+        )
+          onEditClick();
+      }}
+    >
       <div className="task-main">
         {!task.completed && (
           <span className="drag-grip" title="Drag to reorder">
