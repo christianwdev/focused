@@ -12,6 +12,7 @@ import type { MorphState } from '../../hooks/useWindowMorph';
 import { getTodayKey } from '../../utils/format';
 import { getModeClass } from '../../utils/tasks';
 import { SettingsModal } from '../SettingsModal';
+import { FocusSummary } from '../focus/FocusStatsSection';
 import { FocusStrip } from './FocusStrip';
 import { MorphMiniPreview } from './MorphMiniPreview';
 import { NavBar, type NavTab } from './NavBar';
@@ -161,20 +162,24 @@ export function FullHudShell({
 
   const checklist = (
     <>
-      <FocusStrip
-        openTasks={openTasks}
-        activeTask={m.activeTask}
-        running={running}
-        ribbonClock={m.ribbonClock}
-        workedSecondsToday={m.todayWorked}
-        dailyGoalMinutes={state.settings.dailyGoalMinutes}
-        goalPct={m.goalPct}
-        menuOpen={focusMenuOpen}
-        onToggleMenu={() => setFocusMenuOpen(v => !v)}
-        onCloseMenu={() => setFocusMenuOpen(false)}
-        onSelectTask={taskId => actions.setTimerConfig({ activeTaskId: taskId })}
-        onToggleTimer={onToggleTimer}
-      />
+      {tab === 'focus' ? (
+        <FocusSummary state={state} />
+      ) : (
+        <FocusStrip
+          openTasks={openTasks}
+          activeTask={m.activeTask}
+          running={running}
+          ribbonClock={m.ribbonClock}
+          workedSecondsToday={m.todayWorked}
+          dailyGoalMinutes={state.settings.dailyGoalMinutes}
+          goalPct={m.goalPct}
+          menuOpen={focusMenuOpen}
+          onToggleMenu={() => setFocusMenuOpen(v => !v)}
+          onCloseMenu={() => setFocusMenuOpen(false)}
+          onSelectTask={taskId => actions.setTimerConfig({ activeTaskId: taskId })}
+          onToggleTimer={onToggleTimer}
+        />
+      )}
       <NavBar
         tab={tab}
         remainingTasksCount={openTasks.length}
@@ -184,8 +189,8 @@ export function FullHudShell({
         onSelectTab={setTab}
         onOpenLibrary={setPage}
       />
-      <div className="content-area">
-        <div key={tab} className="tab-stage">
+      <div className="content-area" key={tab}>
+        <div className="tab-stage">
           <TabContent tab={tab} />
         </div>
       </div>
@@ -223,6 +228,8 @@ export function FullHudShell({
             <ProjectActions onBoard={() => setPage('board')}>
               <ProjectBoard
                 page={page}
+                tab={tab}
+                onTab={setTab}
                 setPage={setPage}
                 checklist={expanded ? null : checklist}
                 settingsOpen={settingsTab !== null}

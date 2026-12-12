@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getTagColor } from '../../utils/tags';
 import { Flame, Target } from 'lucide-react';
 import type { AppState } from '../../../shared/types';
 import {
@@ -66,23 +67,12 @@ function WeekWorkChart({ days, goalMinutes }: { days: DayWorkPoint[]; goalMinute
 }
 
 interface FocusStatsSectionProps {
+  expandedView: boolean;
   state: AppState;
   onSelect: (id: string) => Promise<void>;
 }
 
-export function FocusStatsSection({ state, onSelect }: FocusStatsSectionProps) {
-  const todayKey = getTodayKey();
-
-  const today = state.dailyStats[todayKey] ?? {
-    date: todayKey,
-    workedSeconds: 0,
-    sessionsCount: 0,
-    blockedAttempts: 0,
-    tasksCompleted: 0,
-  };
-
-  const streak = computeStreak(state.dailyStats);
-
+export function FocusStatsSection({ state, onSelect, expandedView }: FocusStatsSectionProps) {
   const [period, setPeriod] = useState<'Today' | 'All time'>('Today');
   const [expanded, setExpanded] = useState(false);
 
@@ -99,33 +89,8 @@ export function FocusStatsSection({ state, onSelect }: FocusStatsSectionProps) {
   const last7Days = buildLast7Days(state.dailyStats);
 
   return (
-    <>
-      <div className="metrics-strip">
-        <div className="metric-cell">
-          <span className="metric-val tabular">{formatDurationCompact(today.workedSeconds)}</span>
-          <span className="metric-lbl">Today</span>
-        </div>
-        <div className="metric-cell">
-          <span className="metric-val tabular metric-streak-val">
-            <Flame size={12} color={streak > 0 ? 'var(--amber)' : 'var(--text-muted)'} />
-            {streak}d
-          </span>
-          <span className="metric-lbl">Streak</span>
-        </div>
-        <div className="metric-cell">
-          <span className="metric-val tabular">{today.sessionsCount}</span>
-          <span className="metric-lbl">Sessions</span>
-        </div>
-        <div className="metric-cell">
-          <span
-            className={`metric-val tabular ${today.blockedAttempts > 0 ? 'metric-val-alert' : ''}`}
-          >
-            {today.blockedAttempts}
-          </span>
-          <span className="metric-lbl">Blocked</span>
-        </div>
-      </div>
-
+    <div className="focus-stats">
+      {expandedView && <FocusSummary state={state} />}
       <section className="surface-group task-breakdown">
         <div className="row-between breakdown-head">
           <strong>Time by task</strong>
@@ -157,12 +122,19 @@ export function FocusStatsSection({ state, onSelect }: FocusStatsSectionProps) {
             title={task.completed ? task.title : 'Select ' + task.title}
             onClick={() => onSelect(task.id)}
           >
-            {task.id === state.timer.activeTaskId && <Target size={13} color="var(--mint)" />}
+            {task.id === state.timer.activeTaskId ? (
+              <Target size={13} color="var(--mint)" />
+            ) : (
+              <span className="p-dot" style={{ background: getTagColor(task.tag) }} />
+            )}
             <span className="tracked-task-title">
               {task.title}
               <span
                 className="task-time-bar"
-                style={{ width: String((seconds(task) / peak) * 100) + '%' }}
+                style={{
+                  background: getTagColor(task.tag),
+                  width: String((seconds(task) / peak) * 100) + '%',
+                }}
               />
             </span>
             <span className="tabular tracked-task-time">
@@ -203,6 +175,42 @@ export function FocusStatsSection({ state, onSelect }: FocusStatsSectionProps) {
           ))
         )}
       </div>
-    </>
+    </div>
+  );
+}
+
+export function FocusSummary({ state }: { state: AppState }) {
+  const today = state.dailyStats[getTodayKey()];
+  const worked = today?.workedSeconds ?? 0;
+  const goal = Math.max(60, state.settings.dailyGoalMinutes * 60);
+  const streak = computeStreak(state.dailyStats);
+
+  return (
+    <div className="focus-summary">
+      <div className="goal-summary">
+        <div>
+          Today{' '}
+          <strong>
+            {formatDurationCompact(worked)} <span>/ {formatDurationCompact(goal)}</span>
+          </strong>
+        </div>
+        <div className="goal-track">
+          <span style={{ width: String(Math.min(100, (worked / goal) * 100)) + '%' }} />
+        </div>
+      </div>
+      <span>
+        <strong>
+          <Flame size={13} color="var(--amber)" />
+          {streak}d
+        </strong>
+        Streak
+      </span>
+      <span>
+        <strong>{today?.sessionsCount ?? 0}</strong>Sessions
+      </span>
+      <span>
+        <strong>{today?.blockedAttempts ?? 0}</strong>Blocked
+      </span>
+    </div>
   );
 }

@@ -158,6 +158,7 @@ fn desktop_workflows() {
             | IpcCommand::WindowSetMiniExpanded(_)
             | IpcCommand::TasksUpdate(_)
             | IpcCommand::TasksReorderList(_)
+            | IpcCommand::TimerConfig(_)
             | IpcCommand::TimerPause
             | IpcCommand::TimerStart(_)
             | IpcCommand::WindowSetViewMode(_)

@@ -1,6 +1,8 @@
 import { useProjectMenu } from './WorkspaceActions';
 import { useEffect, useState } from 'react';
-import { ChevronRight, ArrowLeft } from 'lucide-react';
+import { TabContent } from './shell/TabContent';
+import type { NavTab } from './shell/NavBar';
+import { Clock, Shield, ChevronRight, ArrowLeft } from 'lucide-react';
 import type { Project, TaskItem } from '../../shared/types';
 import { useFocused } from '../context/FocusedContext';
 import { getTagColor } from '../utils/tags';
@@ -77,17 +79,27 @@ interface WorkspaceProps {
   settingsOpen: boolean;
   page: WorkspacePage;
   setPage: (page: WorkspacePage) => void;
+  tab: NavTab;
+  onTab: (tab: NavTab) => void;
   checklist: ReactNode;
 }
 
-export function ProjectBoard({ settingsOpen, page, setPage, checklist }: WorkspaceProps) {
+export function ProjectBoard({
+  settingsOpen,
+  page,
+  setPage,
+  checklist,
+  tab,
+  onTab,
+}: WorkspaceProps) {
   const { state, actions } = useFocused();
   const menu = useProjectMenu();
   const [editing, setEditing] = useState<string | null>(null);
   const project = state.projects.find(p => p.id === state.selectedProjectId);
   const task = state.tasks.find(t => t.id === editing);
   const owner = state.projects.find(p => p.id === task?.projectId);
-  const onBoard = page === 'board' && project;
+  const dashboard = !checklist && page === 'board' && tab !== 'tasks';
+  const onBoard = !dashboard && page === 'board' && project;
   const showChecklist = Boolean(checklist && onBoard && !task);
 
   useEffect(() => {
@@ -97,14 +109,17 @@ export function ProjectBoard({ settingsOpen, page, setPage, checklist }: Workspa
       if (settingsOpen || e.key !== 'Escape' || e.defaultPrevented) return;
 
       if (editing) setEditing(null);
-      else if (page !== 'board') setPage('board');
-      else setPage('projects');
+      else if (dashboard) onTab('tasks');
+      else if (page !== 'board') {
+        onTab('tasks');
+        setPage('board');
+      } else setPage('projects');
     };
 
     window.addEventListener('keydown', key);
 
     return () => window.removeEventListener('keydown', key);
-  }, [editing, page, settingsOpen, showChecklist, setPage]);
+  }, [editing, page, settingsOpen, showChecklist, setPage, dashboard, onTab]);
 
   if (showChecklist) return checklist;
 
@@ -116,7 +131,14 @@ export function ProjectBoard({ settingsOpen, page, setPage, checklist }: Workspa
         {onBoard ? (
           <h1 onContextMenu={e => menu(e, project)}>{project.name}</h1>
         ) : (
-          <button type="button" className="current-board" onClick={() => setPage('board')}>
+          <button
+            type="button"
+            className="current-board"
+            onClick={() => {
+              onTab('tasks');
+              setPage('board');
+            }}
+          >
             {checklist ? (
               <>
                 <ArrowLeft size={15} />
@@ -127,20 +149,48 @@ export function ProjectBoard({ settingsOpen, page, setPage, checklist }: Workspa
             )}
           </button>
         )}
+        {!checklist && (
+          <div className="workspace-modes">
+            {(['focus', 'guard'] as const).map(mode => {
+              const Icon = mode === 'focus' ? Clock : Shield;
+
+              return (
+                <button
+                  type="button"
+                  key={mode}
+                  aria-pressed={dashboard && mode === tab}
+                  onClick={() => {
+                    setPage('board');
+                    onTab(mode);
+                  }}
+                >
+                  <Icon size={16} />
+                  {mode === 'focus' ? 'Focus' : 'Guard'}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </header>
-      {onBoard ? (
-        <BoardLists key={project.id} project={project} onEdit={setEditing} />
-      ) : (
+      {dashboard && (
+        <div className="workspace-dashboard" key={tab}>
+          <TabContent tab={tab} expanded />
+        </div>
+      )}
+      {onBoard && <BoardLists key={project.id} project={project} onEdit={setEditing} />}
+      {!dashboard && !onBoard && (
         <ProjectLibrary
           key={page}
           notes={page === 'notes'}
           onEdit={setEditing}
           onOpen={async p => {
             await actions.editProject({ op: 'select', id: p.id });
+            onTab('tasks');
             setPage('board');
           }}
           onCreate={async name => {
             await actions.editProject({ op: 'create', name });
+            onTab('tasks');
             setPage('board');
           }}
         />

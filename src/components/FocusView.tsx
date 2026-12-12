@@ -39,138 +39,202 @@ function FocusPicker() {
   );
 }
 
-export function FocusView() {
-  const { state, actions } = useFocused();
-  const { timer } = state;
+function TimerDial() {
+  const {
+    state: { timer },
+  } = useFocused();
 
-  const displaySeconds =
-    timer.mode === 'focus'
-      ? Math.max(0, timer.targetSeconds - timer.elapsedSeconds)
-      : timer.elapsedSeconds;
+  const sprint = timer.mode === 'focus';
 
-  const selected = state.tasks.find(task => !task.completed && task.id === timer.activeTaskId);
-  const inSession = timer.running || timer.elapsedSeconds > 0;
+  const seconds = sprint
+    ? Math.max(0, timer.targetSeconds - timer.elapsedSeconds)
+    : timer.elapsedSeconds;
 
-  const progress =
-    timer.mode === 'focus'
-      ? Math.min(1, timer.elapsedSeconds / Math.max(1, timer.targetSeconds))
-      : 0;
+  const progress = sprint
+    ? Math.min(1, timer.elapsedSeconds / Math.max(1, timer.targetSeconds))
+    : (seconds % 60) / 60;
+
+  const status = timer.elapsedSeconds > 0 ? 'Paused' : 'Ready';
 
   return (
-    <>
-      <div className={`focus-hero ${timer.running ? 'running' : ''}`}>
-        <div className="row-between focus-owner">
-          <span>Tracking time for</span>
-          {selected && (
-            <span className="tabular">
-              {formatDurationCompact(selected.todaySeconds ?? 0)} today &middot;{' '}
-              {formatDurationCompact(selected.totalSeconds)} total
-            </span>
-          )}
+    <div className="timer-dial" key={timer.mode}>
+      <svg viewBox="0 0 220 174" fill="none" aria-hidden="true">
+        <g transform="rotate(145 110 110)">
+          <circle
+            className="dial-rail"
+            cx="110"
+            cy="110"
+            r="101"
+            strokeWidth="5"
+            strokeLinecap="round"
+            pathLength="360"
+            strokeDasharray="250 360"
+          />
+          <circle
+            className="dial-progress"
+            cx="110"
+            cy="110"
+            r="101"
+            strokeWidth="5"
+            strokeLinecap="round"
+            pathLength="360"
+            strokeDasharray={String(progress * 250) + ' 360'}
+          />
+          {Array.from({ length: 51 }, (_, i) => (
+            <path
+              key={i}
+              d={i % 5 === 0 ? 'M 194 110 h 7' : 'M 198 110 h 3'}
+              transform={'rotate(' + String(i * 5) + ' 110 110)'}
+              stroke="currentColor"
+              opacity={i % 5 === 0 ? 0.68 : 0.28}
+            />
+          ))}
+          <circle
+            cx="211"
+            cy="110"
+            r="4.5"
+            fill="var(--mint)"
+            transform={'rotate(' + String(progress * 250) + ' 110 110)'}
+          />
+        </g>
+      </svg>
+      <div className="dial-readout">
+        <span className="dial-status">{timer.running ? 'In focus' : status}</span>
+        <time className={seconds >= 3600 ? 'focus-time hours' : 'focus-time'}>
+          {formatClock(seconds)}
+        </time>
+        <span>{sprint ? 'remaining' : 'elapsed'}</span>
+      </div>
+    </div>
+  );
+}
+
+function SessionControls() {
+  const {
+    state: { timer },
+    actions,
+  } = useFocused();
+
+  const inSession = timer.running || timer.elapsedSeconds > 0;
+
+  return (
+    <div className="session-controls">
+      {inSession && (
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Reset timer"
+          title="Reset timer and keep tracked time"
+          onClick={actions.resetTimer}
+        >
+          <RotateCcw size={16} />
+        </button>
+      )}
+      <button
+        type="button"
+        className="btn btn-primary focus-start"
+        onClick={timer.running ? actions.pauseTimer : () => actions.startTimer()}
+      >
+        {timer.running ? (
+          <>
+            <Pause size={14} fill="currentColor" />
+            Pause
+          </>
+        ) : (
+          <>
+            <Play size={14} fill="currentColor" />
+            {inSession ? 'Resume' : 'Start focus'}
+          </>
+        )}
+      </button>
+      {inSession && (
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Finish session"
+          title="Finish and log session"
+          disabled={timer.elapsedSeconds < 5}
+          onClick={actions.stopAndLogTimer}
+        >
+          <Square size={14} fill="currentColor" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function FocusView({ expanded }: { expanded: boolean }) {
+  const { state, actions } = useFocused();
+  const { timer } = state;
+  const selected = state.tasks.find(task => !task.completed && task.id === timer.activeTaskId);
+  const inSession = timer.running || timer.elapsedSeconds > 0;
+  const sprint = timer.mode === 'focus';
+
+  return (
+    <div className="focus-view">
+      <section className="focus-hero" data-running={timer.running}>
+        <div className="row-between session-tools">
+          <div className="segmented-pill">
+            {(['focus', 'stopwatch'] as const).map(mode => (
+              <button
+                key={mode}
+                type="button"
+                className={timer.mode === mode ? 'seg-opt active' : 'seg-opt'}
+                aria-pressed={timer.mode === mode}
+                disabled={inSession}
+                onClick={() => actions.setTimerConfig({ mode })}
+              >
+                {mode === 'focus' ? 'Sprint' : 'Stopwatch'}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="session-guard"
+            aria-pressed={timer.autoLockGuard}
+            disabled={state.lockdown.active && state.lockdown.strictMode && timer.autoLockGuard}
+            aria-label="Use Guard during sessions"
+            title="Use Guard during sessions"
+            onClick={() => actions.setTimerConfig({ autoLockGuard: !timer.autoLockGuard })}
+          >
+            <Shield size={13} />
+            Guard {timer.autoLockGuard ? 'on' : 'off'}
+          </button>
         </div>
         <FocusPicker />
-        {inSession && <span className="muted">Switching tasks ends the current session.</span>}
-        <div className="segmented-pill">
-          <button
-            type="button"
-            className={`seg-opt ${timer.mode === 'focus' ? 'active' : ''}`}
-            aria-pressed={timer.mode === 'focus'}
-            disabled={inSession}
-            onClick={() => actions.setTimerConfig({ mode: 'focus' })}
-          >
-            Sprint
-          </button>
-          <button
-            type="button"
-            className={`seg-opt ${timer.mode === 'stopwatch' ? 'active' : ''}`}
-            aria-pressed={timer.mode === 'stopwatch'}
-            disabled={inSession}
-            onClick={() => actions.setTimerConfig({ mode: 'stopwatch' })}
-          >
-            Stopwatch
-          </button>
+        <div className="focus-caption">
+          {selected ? (
+            <>
+              {formatDurationCompact(selected.todaySeconds ?? 0)} today ·{' '}
+              {formatDurationCompact(selected.totalSeconds)} total
+            </>
+          ) : (
+            'Track time without a task'
+          )}
         </div>
-
-        <div className="focus-time tabular">{formatClock(displaySeconds)}</div>
-        {timer.mode === 'focus' && (
-          <div className="focus-progress">
-            <span style={{ width: String(progress * 100) + '%' }} />
-          </div>
-        )}
-
-        {timer.mode === 'focus' && (
-          <div className="focus-preset-row">
+        <TimerDial />
+        {sprint && !inSession && (
+          <div className="focus-presets">
             {SPRINT_PRESETS.map(mins => (
               <button
                 key={mins}
                 type="button"
-                className={`chip ${timer.targetSeconds === mins * 60 ? 'active' : ''}`}
+                aria-pressed={timer.targetSeconds === mins * 60}
                 onClick={() => actions.setTimerConfig({ targetSeconds: mins * 60 })}
-                disabled={inSession}
               >
                 {mins}m
               </button>
             ))}
           </div>
         )}
-
-        <div className="row-between focus-autolock-row">
-          <div className="focus-autolock-label">
-            <Shield size={13} color={timer.autoLockGuard ? 'var(--mint)' : 'var(--text-muted)'} />
-            <span className="focus-autolock-text">Use Guard during sessions</span>
-          </div>
-          <button
-            type="button"
-            aria-pressed={timer.autoLockGuard}
-            disabled={state.lockdown.active && state.lockdown.strictMode && timer.autoLockGuard}
-            aria-label="Use Guard during sessions"
-            className={`toggle ${timer.autoLockGuard ? 'on' : ''}`}
-            onClick={() => actions.setTimerConfig({ autoLockGuard: !timer.autoLockGuard })}
-          />
-        </div>
-
-        <div className="focus-controls-row">
-          {timer.running ? (
-            <button type="button" className="btn focus-btn-primary" onClick={actions.pauseTimer}>
-              <Pause size={13} />
-              Pause
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-primary focus-btn-primary"
-              onClick={() => actions.startTimer()}
-            >
-              <Play size={13} />
-              {timer.elapsedSeconds > 0 ? 'Resume' : 'Start Focus'}
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn focus-btn-action"
-            onClick={actions.stopAndLogTimer}
-            disabled={timer.elapsedSeconds < 5}
-            title="Finish and log session"
-          >
-            <Square size={12} />
-            Finish
-          </button>
-          <button
-            type="button"
-            className="btn focus-btn-icon"
-            onClick={actions.resetTimer}
-            disabled={timer.elapsedSeconds === 0 && !timer.running}
-            title="Reset timer and keep tracked time"
-          >
-            <RotateCcw size={12} />
-          </button>
-        </div>
-      </div>
-
+        {inSession && <p className="focus-warning">Switching tasks ends this session.</p>}
+        <SessionControls />
+      </section>
       <FocusStatsSection
+        expandedView={expanded}
         state={state}
         onSelect={activeTaskId => actions.setTimerConfig({ activeTaskId })}
       />
-    </>
+    </div>
   );
 }
