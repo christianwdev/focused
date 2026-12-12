@@ -2,7 +2,7 @@
 AppId=Focused.Desktop.App
 AppName=Focused
 AppVersion={#FocusedVersion}
-DefaultDirName={userprofile}\Focused
+DefaultDirName={%USERPROFILE}\Focused
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
 OutputDir=..\release
