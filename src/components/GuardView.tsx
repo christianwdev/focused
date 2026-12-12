@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import type { AppState } from '../../shared/types';
+import { ShieldCheck, Plus, X } from 'lucide-react';
 import { useFocused } from '../context/FocusedContext';
 import { EmergencyOverrideModal } from './guard/EmergencyOverrideModal';
 import { GuardAddBar } from './guard/GuardAddBar';
@@ -38,25 +40,32 @@ export function GuardView() {
   return (
     <>
       {!state.lockdown.active && (
-        <div className="guard-status row-between">
-          <div>
-            <strong>
-              {state.timer.running && state.timer.autoLockGuard
-                ? 'Focus guard is on'
-                : 'Guard during focus'}
-            </strong>
-            <p>
-              Close selected apps and minimize browser windows on selected sites while the timer
-              runs.
-            </p>
+        <div className="guard-overview">
+          <div className="row-between guard-summary">
+            <span>
+              <ShieldCheck size={16} /> Focus protection
+            </span>
+            <span className="tabular">
+              {enabledAppsCount} apps · {enabledSitesCount} sites
+            </span>
           </div>
-          <button
-            className={state.timer.autoLockGuard ? 'toggle on' : 'toggle'}
-            type="button"
-            aria-label="Guard during focus"
-            aria-pressed={state.timer.autoLockGuard}
-            onClick={() => actions.setTimerConfig({ autoLockGuard: !state.timer.autoLockGuard })}
-          />
+          <div className="guard-status row-between">
+            <div>
+              <strong>
+                {state.timer.running && state.timer.autoLockGuard
+                  ? 'Guarding this session'
+                  : 'Enable with focus timer'}
+              </strong>
+              <p>Close blocked apps and minimize blocked sites during focus.</p>
+            </div>
+            <button
+              className={state.timer.autoLockGuard ? 'toggle on' : 'toggle'}
+              type="button"
+              aria-label="Guard during focus"
+              aria-pressed={state.timer.autoLockGuard}
+              onClick={() => actions.setTimerConfig({ autoLockGuard: !state.timer.autoLockGuard })}
+            />
+          </div>
         </div>
       )}
       <LockdownHero
@@ -91,10 +100,37 @@ export function GuardView() {
   );
 }
 
+function useBulkRules(apps: AppState['guardedApps'], sites: AppState['guardedSites']) {
+  const { actions } = useFocused();
+  const [bulkBusy, setBulkBusy] = useState(false);
+
+  const handleBulkAll = async (enable: boolean) => {
+    setBulkBusy(true);
+
+    try {
+      const siteUpdates = sites
+        .filter(site => site.enabled !== enable)
+        .map(site => actions.updateGuardedSite(site.id, { enabled: enable }));
+
+      const appUpdates = apps
+        .filter(appItem => appItem.enabled !== enable)
+        .map(appItem => actions.updateGuardedApp(appItem.id, { enabled: enable }));
+
+      await Promise.all([...siteUpdates, ...appUpdates]);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  return { bulkBusy, handleBulkAll };
+}
+
 function GuardRules({ totalEnabled }: { totalEnabled: number }) {
   const { state, actions, showError } = useFocused();
   const [filter, setFilter] = useState<'All' | 'Apps' | 'Sites'>('All');
-  const [bulkBusy, setBulkBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState('');
+
   const strictActive = state.lockdown.active && state.lockdown.strictMode;
   const existingProcesses = new Set(state.guardedApps.map(a => a.processName.toLowerCase()));
 
@@ -113,65 +149,64 @@ function GuardRules({ totalEnabled }: { totalEnabled: number }) {
   const showApps = filter !== 'Sites';
   const showSites = filter !== 'Apps';
 
-  const visibleCount =
-    (showApps ? state.guardedApps.length : 0) + (showSites ? state.guardedSites.length : 0);
+  const matches = (value: string) => value.toLowerCase().includes(query.trim().toLowerCase());
+  const apps = showApps ? state.guardedApps.filter(a => matches(a.name + ' ' + a.processName)) : [];
 
-  const handleBulkAll = async (enable: boolean) => {
-    setBulkBusy(true);
+  const sites = showSites
+    ? state.guardedSites.filter(s => matches(s.name + ' ' + s.domains.join(' ')))
+    : [];
 
-    try {
-      const siteUpdates = state.guardedSites
-        .filter(site => site.enabled !== enable)
-        .map(site => actions.updateGuardedSite(site.id, { enabled: enable }));
+  const visibleCount = apps.length + sites.length;
+  const visibleEnabled = [...apps, ...sites].filter(rule => rule.enabled).length;
 
-      const appUpdates = state.guardedApps
-        .filter(appItem => appItem.enabled !== enable)
-        .map(appItem => actions.updateGuardedApp(appItem.id, { enabled: enable }));
-
-      await Promise.all([...siteUpdates, ...appUpdates]);
-    } finally {
-      setBulkBusy(false);
-    }
+  const onAdded = (kind: 'Apps' | 'Sites') => {
+    setQuery('');
+    setFilter(kind);
+    setAdding(false);
   };
+
+  const { bulkBusy, handleBulkAll } = useBulkRules(apps, sites);
 
   return (
     <>
-      <GuardAddBar
-        existingProcesses={existingProcesses}
-        existingDomains={existingDomains}
-        onError={showError}
-        onGetRunningApps={actions.getRunningApps}
-        onAddApp={async payload => {
-          const added = await actions.addGuardedApp(payload);
-
-          if (added) setFilter('Apps');
-
-          return added;
-        }}
-        onAddSite={async payload => {
-          const added = await actions.addGuardedSite(payload);
-
-          if (added) setFilter('Sites');
-
-          return added;
-        }}
-      />
-      {totalRules > 0 && (
-        <div className="guard-list-header">
+      <div className="row-between guard-rule-title">
+        <div>
+          <strong>Block rules</strong>{' '}
           <span>
-            {totalEnabled} of {totalRules} rules enabled
+            {totalEnabled} of {totalRules} enabled
           </span>
-          {!strictActive && (
-            <button
-              type="button"
-              className="guard-bulk-btn"
-              disabled={bulkBusy}
-              onClick={() => handleBulkAll(totalEnabled < totalRules)}
-            >
-              {totalEnabled < totalRules ? 'Enable all' : 'Pause all'}
-            </button>
-          )}
         </div>
+        <button
+          type="button"
+          className="btn btn-sm"
+          aria-expanded={adding}
+          onClick={() => setAdding(v => !v)}
+        >
+          {adding ? <X size={12} /> : <Plus size={12} />}
+          {adding ? 'Close' : 'Add rule'}
+        </button>
+      </div>
+      {adding && (
+        <GuardAddBar
+          existingProcesses={existingProcesses}
+          existingDomains={existingDomains}
+          onError={showError}
+          onGetRunningApps={actions.getRunningApps}
+          onAddApp={async payload => {
+            const added = await actions.addGuardedApp(payload);
+
+            if (added) onAdded('Apps');
+
+            return added;
+          }}
+          onAddSite={async payload => {
+            const added = await actions.addGuardedSite(payload);
+
+            if (added) onAdded('Sites');
+
+            return added;
+          }}
+        />
       )}
       {totalRules > 0 && (
         <div className="segmented-pill guard-filters">
@@ -188,15 +223,35 @@ function GuardRules({ totalEnabled }: { totalEnabled: number }) {
           ))}
         </div>
       )}
+      {totalRules > 0 && (
+        <div className="guard-rule-search">
+          <input
+            aria-label="Find a rule"
+            type="search"
+            className="text-input"
+            placeholder="Find a rule…"
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+          />
+          {!strictActive && visibleCount > 0 && (
+            <button
+              type="button"
+              className="guard-bulk-btn"
+              disabled={bulkBusy}
+              onClick={() => handleBulkAll(visibleEnabled < visibleCount)}
+            >
+              {visibleEnabled < visibleCount ? 'Enable shown' : 'Pause shown'}
+            </button>
+          )}
+        </div>
+      )}
       <div className="surface-group">
         {visibleCount === 0 ? (
-          <div className="empty-state">
-            No matching rules. Enter a site or choose an open app above.
-          </div>
+          <div className="empty-state">No matching rules. Clear the filters or add a rule.</div>
         ) : (
           <>
             {showSites &&
-              state.guardedSites.map(site => (
+              sites.map(site => (
                 <GuardedSiteRow
                   key={site.id}
                   site={site}
@@ -207,7 +262,7 @@ function GuardRules({ totalEnabled }: { totalEnabled: number }) {
               ))}
 
             {showApps &&
-              state.guardedApps.map(appItem => (
+              apps.map(appItem => (
                 <GuardedAppRow
                   key={appItem.id}
                   app={appItem}
