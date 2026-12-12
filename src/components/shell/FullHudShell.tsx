@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { ProjectBoard } from '../ProjectBoard';
 import type React from 'react';
 import { X } from 'lucide-react';
 import type { AppState, TaskItem } from '../../../shared/types';
@@ -115,6 +117,14 @@ export function FullHudShell({
     onSetViewMode,
   } = useFocused();
 
+  const [board, setBoard] = useState(false);
+
+  const changeBoard = async (open: boolean) => {
+    setFocusMenuOpen(false);
+    setBoard(await actions.setBoard(open));
+  };
+
+  if (board) return <ProjectBoard onExit={() => changeBoard(false)} />;
   const locked = state.lockdown.active;
   const running = state.timer.running;
   const modeClass = getModeClass(locked, running);
@@ -127,6 +137,7 @@ export function FullHudShell({
         <div className={layout.fullLayerClass}>
           <div className={`app-shell ${modeClass}`} style={layout.shellStyle}>
             <Titlebar
+              onBoard={() => changeBoard(true)}
               locked={locked}
               running={running}
               alwaysOnTop={state.settings.alwaysOnTop}

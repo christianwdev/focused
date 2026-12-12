@@ -1,4 +1,16 @@
+export interface Project {
+  id: string;
+  name: string;
+  lists: string[];
+}
+
+export type ProjectEdit =
+  | { op: 'create' | 'addList'; name: string }
+  | { op: 'select'; id: string }
+  | { op: 'move'; task: string; project: string };
+
 export interface TaskItem {
+  projectId?: string;
   id: string;
   title: string;
   tag: string;
@@ -107,6 +119,8 @@ export interface RunningProcessInfo {
 }
 
 export interface AppState {
+  projects: Project[];
+  selectedProjectId: string;
   version: number;
   lastActiveDate: string;
   tasks: TaskItem[];
@@ -176,6 +190,8 @@ export interface AgentApiStatus {
 }
 
 export interface FocusedAPI {
+  editProject: (edit: ProjectEdit) => Promise<AppState>;
+  setBoard: (open: boolean) => Promise<boolean>;
   getState: () => Promise<AppState>;
   onStateUpdate: (callback: (state: AppState) => void) => () => void;
 

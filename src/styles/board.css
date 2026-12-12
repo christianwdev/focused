@@ -1,0 +1,169 @@
+.board {
+  height: 100%;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: clamp(14px, 3vw, 44px);
+  color: var(--text);
+}
+.board header,
+.board h2,
+.board-add,
+.board-moves,
+.board-task {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.board h1 {
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.board h2 {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.board h2 small {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.folder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 16px;
+  overflow: auto;
+}
+.folder-card,
+.board-column {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.folder-card {
+  padding: 22px;
+  text-align: left;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 154px;
+}
+.folder-card svg {
+  color: var(--mint);
+}
+.folder-card strong {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.folder-card span,
+.board-cards p,
+.board-add span {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.folder-card[aria-pressed='true'],
+.board-column[data-over='true'] {
+  border-color: var(--mint-border);
+  background: var(--mint-soft);
+}
+.folder-card:hover,
+.board-card:hover {
+  border-color: var(--border-strong);
+}
+.board-lists {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  min-height: 0;
+  flex: 1;
+  align-items: flex-start;
+  padding-bottom: 14px;
+}
+.board-column {
+  flex: 0 0 clamp(265px, 23vw, 350px);
+  padding: 14px;
+  max-height: 100%;
+  min-height: 180px;
+}
+.board-new {
+  min-height: 0;
+  border-style: dashed;
+}
+.board-add {
+  width: 100%;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.board-add span {
+  width: 100%;
+}
+.board-add input {
+  flex: 1;
+  min-width: 0;
+}
+.board-cards {
+  display: grid;
+  gap: 10px;
+  overflow: auto;
+}
+.board-cards p {
+  text-align: center;
+  padding: 15px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+.board-card {
+  border-radius: 10px;
+  padding: 13px;
+  cursor: grab;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.board-task {
+  align-items: flex-start;
+}
+.board-name {
+  text-align: left;
+  flex: 1;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  font-size: 14px;
+}
+.board-task .check-ring[aria-pressed='true'] + button {
+  text-decoration: line-through;
+  color: var(--text-secondary);
+}
+.board-moves select {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  padding: 4px;
+  border-radius: 6px;
+  text-overflow: ellipsis;
+}
+.board-editor {
+  width: min(94vw, 460px);
+  max-height: 92vh;
+  overflow: auto;
+  background: none;
+  border: none;
+  color: var(--text);
+  margin: auto;
+}

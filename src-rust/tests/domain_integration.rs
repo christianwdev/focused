@@ -678,7 +678,7 @@ fn ipc_envelope_deserializes_nullable_patch_fields_precisely() {
     );
     dispatch_domain_command(
         &mut state,
-        IpcCommand::StateApplySync(ApplySyncedStateArgs { state: remote }),
+        IpcCommand::StateApplySync(Box::new(ApplySyncedStateArgs { state: remote })),
         now,
         today,
     );
@@ -758,7 +758,7 @@ fn init_script_wire_contract_deserializes_every_ipc_method() {
     remote.guarded_apps[0].is_running_now = true;
     dispatch_domain_command(
         &mut local,
-        IpcCommand::StateApplySync(ApplySyncedStateArgs { state: remote }),
+        IpcCommand::StateApplySync(Box::new(ApplySyncedStateArgs { state: remote })),
         now,
         today,
     );
@@ -860,7 +860,7 @@ fn strict_lockdown_survives_duplicate_starts_and_remote_rule_replacement() {
     let before = state.clone();
     dispatch_domain_command(
         &mut state,
-        IpcCommand::StateApplySync(ApplySyncedStateArgs { state: remote }),
+        IpcCommand::StateApplySync(Box::new(ApplySyncedStateArgs { state: remote })),
         now,
         today,
     );
@@ -885,7 +885,7 @@ fn sync_uses_the_snapshot_date_for_recurring_tasks_and_usage() {
         remote.tasks[0].notes = "[x] Review".into();
         dispatch_domain_command(
             &mut state,
-            IpcCommand::StateApplySync(ApplySyncedStateArgs { state: remote }),
+            IpcCommand::StateApplySync(Box::new(ApplySyncedStateArgs { state: remote })),
             now,
             today,
         );
@@ -1071,9 +1071,9 @@ fn sync_cannot_reassign_a_paused_session_to_another_task() {
     remote.timer.active_task_id = Some(s.tasks[1].id.clone());
     dispatch_domain_command(
         &mut s,
-        IpcCommand::StateApplySync(ApplySyncedStateArgs {
+        IpcCommand::StateApplySync(Box::new(ApplySyncedStateArgs {
             state: remote.clone(),
-        }),
+        })),
         now,
         today,
     );
@@ -1082,11 +1082,65 @@ fn sync_cannot_reassign_a_paused_session_to_another_task() {
     remote.tasks.remove(0);
     dispatch_domain_command(
         &mut s,
-        IpcCommand::StateApplySync(ApplySyncedStateArgs { state: remote }),
+        IpcCommand::StateApplySync(Box::new(ApplySyncedStateArgs { state: remote })),
         now,
         today,
     );
     assert_eq!(s.timer.elapsed_seconds, 0);
     assert_eq!(s.sessions[0].task_id.as_ref(), Some(&original));
     assert_eq!(s.sessions[0].duration_seconds, 20);
+}
+
+#[test]
+fn project_folders_round_trip_and_legacy_tasks_land_in_inbox() {
+    let today = "2026-01-01";
+    let now = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
+    let mut legacy = json!(default_state(now, today));
+    legacy.as_object_mut().unwrap().remove("projects");
+    legacy.as_object_mut().unwrap().remove("selectedProjectId");
+    for task in legacy["tasks"].as_array_mut().unwrap() {
+        task.as_object_mut().unwrap().remove("projectId");
+    }
+    let mut state: AppState = serde_json::from_value(legacy).unwrap();
+    assert!(state.tasks.iter().all(|t| t.project_id.is_empty()));
+    let dispatch = |state: &mut AppState, method: &str, args: serde_json::Value| {
+        let env: IpcEnvelope =
+            serde_json::from_value(json!({"id":1,"method":method,"args":args})).unwrap();
+        dispatch_domain_command(state, env.command, now, today);
+    };
+    dispatch(
+        &mut state,
+        "projects:edit",
+        json!({"op":"create","name":"Launch"}),
+    );
+    let project = state.selected_project_id.clone();
+    assert!(!project.is_empty());
+    dispatch(
+        &mut state,
+        "projects:edit",
+        json!({"op":"addList","name":"In review"}),
+    );
+    dispatch(
+        &mut state,
+        "tasks:add",
+        json!({"title":"Check copy","tag":"In review"}),
+    );
+    let task = state.tasks[0].clone();
+    assert_eq!(task.project_id, project);
+    assert_eq!(state.projects[1].lists, ["In review"]);
+    let mut loaded: AppState = serde_json::from_value(json!(state)).unwrap();
+    assert_eq!(loaded, state);
+    dispatch(
+        &mut loaded,
+        "projects:edit",
+        json!({"op":"move","task":task.id,"project":""}),
+    );
+    assert!(loaded.tasks[0].project_id.is_empty());
+    assert!(loaded.tasks[0].tag.is_empty());
+    dispatch(
+        &mut loaded,
+        "projects:edit",
+        json!({"op":"select","id":"missing"}),
+    );
+    assert_eq!(loaded.selected_project_id, project);
 }
