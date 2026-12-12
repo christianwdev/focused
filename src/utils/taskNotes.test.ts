@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'bun:test';
 import * as fc from 'fast-check';
-import { getSubstepKeys, parseTaskNotes, serializeTaskNotes, type SubStep } from './taskNotes';
+import {
+  noteExcerpt,
+  getSubstepKeys,
+  parseTaskNotes,
+  serializeTaskNotes,
+  type SubStep,
+} from './taskNotes';
 
 describe('taskNotes', () => {
+  it('previews note content separately from the step counter', () => {
+    const { body, steps } = parseTaskNotes('## Plan\n**Ship** on Friday\n[x] Review');
+    expect(noteExcerpt(body)).toBe('Plan\nShip on Friday');
+    expect(steps).toHaveLength(1);
+  });
+
   it('preserves fenced examples when extracting real steps', () => {
     const body = '~~~md\n[x] example\n~~~';
 

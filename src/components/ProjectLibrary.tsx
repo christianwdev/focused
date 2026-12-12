@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { ArrowUpRight, FileText, Folder, Inbox, Search } from 'lucide-react';
 import type { Project } from '../../shared/types';
 import { useFocused } from '../context/FocusedContext';
-import { parseTaskNotes } from '../utils/taskNotes';
+import { noteExcerpt, parseTaskNotes } from '../utils/taskNotes';
 
 const colors = ['#80b9ff', '#b69afa', '#56d8b0', '#ffad80', '#f88eb5', '#e4c579'];
 
@@ -105,13 +105,6 @@ function NoteCards({ query, onEdit }: { query: string; onEdit: (id: string) => v
       ))}
     </div>
   );
-}
-
-function noteExcerpt(body: string) {
-  return body
-    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
-    .replace(/\*\*|__|`/g, '')
-    .trim();
 }
 
 interface LibraryProps {

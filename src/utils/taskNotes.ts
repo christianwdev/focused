@@ -66,3 +66,10 @@ export function getSubstepKeys(steps: SubStep[]): string[] {
     return `${step.text}#${String(seen)}`;
   });
 }
+
+export function noteExcerpt(body: string) {
+  return body
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/\*\*|__|`/g, '')
+    .trim();
+}

@@ -27,7 +27,8 @@ export function TagPopover({
     inputRef.current?.focus();
   }, []);
 
-  const normalizedQuery = query.trim().toLowerCase().replace(/^#/, '');
+  const candidate = query.trim().replace(/^#/, '').trim();
+  const normalizedQuery = candidate.toLowerCase();
   const matches = allTags.filter(t => t.toLowerCase().includes(normalizedQuery));
   const exact = matches.some(t => t.toLowerCase() === normalizedQuery);
 
@@ -36,14 +37,13 @@ export function TagPopover({
     isNew: false,
   }));
 
-  if (normalizedQuery.length > 0 && !exact) {
-    options.push({ label: normalizedQuery, isNew: true });
+  if (normalizedQuery.length > 0 && !exact && normalizedQuery !== 'unsorted') {
+    options.push({ label: candidate, isNew: true });
   }
 
-  const visibleOptions = options.slice(0, 7);
+  if (normalizedQuery === 'unsorted' && !exact) options.push({ label: '', isNew: false });
 
-  const safeIndex =
-    visibleOptions.length > 0 ? Math.min(activeIndex, visibleOptions.length - 1) : 0;
+  const safeIndex = options.length > 0 ? Math.min(activeIndex, options.length - 1) : 0;
 
   useEffect(() => {
     const onMouseDown = (e: MouseEvent) => {
@@ -54,6 +54,7 @@ export function TagPopover({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         e.stopPropagation();
         onClose();
       }
@@ -68,8 +69,12 @@ export function TagPopover({
     };
   }, [onClose]);
 
-  const width = 216;
-  const estHeight = Math.min(240, 48 + Math.max(1, visibleOptions.length) * 30);
+  useEffect(() => {
+    popRef.current?.querySelector('.picker-option.selected')?.scrollIntoView({ block: 'nearest' });
+  }, [safeIndex]);
+
+  const width = Math.min(240, window.innerWidth - 20);
+  const estHeight = Math.min(240, 48 + Math.max(1, options.length) * 30);
   const spaceBelow = window.innerHeight - anchorRect.bottom;
   const openUp = spaceBelow < estHeight + 12 && anchorRect.top > estHeight;
   const left = Math.max(10, Math.min(anchorRect.left, window.innerWidth - width - 10));
@@ -99,15 +104,15 @@ export function TagPopover({
             setActiveIndex(0);
           }}
           onKeyDown={e => {
-            if (e.key === 'ArrowDown' && visibleOptions.length > 0) {
+            if (e.key === 'ArrowDown' && options.length > 0) {
               e.preventDefault();
-              setActiveIndex(i => (i + 1) % visibleOptions.length);
-            } else if (e.key === 'ArrowUp' && visibleOptions.length > 0) {
+              setActiveIndex(i => (i + 1) % options.length);
+            } else if (e.key === 'ArrowUp' && options.length > 0) {
               e.preventDefault();
-              setActiveIndex(i => (i - 1 + visibleOptions.length) % visibleOptions.length);
+              setActiveIndex(i => (i - 1 + options.length) % options.length);
             } else if (e.key === 'Enter') {
               e.preventDefault();
-              const picked = visibleOptions[safeIndex];
+              const picked = options[safeIndex];
 
               if (picked) onSelect(picked.label);
             }
@@ -121,10 +126,10 @@ export function TagPopover({
       </div>
 
       <div className="picker-list">
-        {visibleOptions.length === 0 ? (
-          <div className="muted picker-empty">Type a project name to create...</div>
+        {options.length === 0 ? (
+          <div className="muted picker-empty">Type a tag name to create…</div>
         ) : (
-          visibleOptions.map((opt, idx) => (
+          options.map((opt, idx) => (
             <button
               key={`${opt.label}-${String(opt.isNew)}`}
               type="button"
@@ -133,7 +138,7 @@ export function TagPopover({
             >
               <span className="p-dot" style={{ background: getTagColor(opt.label) }} />
               <span className="tag-text" title={opt.label}>
-                {opt.isNew ? `Create "${opt.label}"` : opt.label}
+                {opt.isNew ? `Create "${opt.label}"` : opt.label || 'Unsorted'}
               </span>
               {currentTag === opt.label && <Check size={11} className="picker-check-icon" />}
             </button>
