@@ -129,9 +129,20 @@
     await wait('.focus-strip-trigger[aria-expanded=false]');
 
     await click('[title="Maximize window"]');
-    await click('.board header button');
+    await click('.workspace-nav button:nth-child(2)');
+    await setField('[aria-label="Search notes"]','missing note 42');
+    await wait('.library-empty');
+    await setField('[aria-label="Search notes"]','release notes');
+    await click('.note-card');
+    await wait('.editor-notes-pad');
+    await click('.editor-footer-actions .btn-primary');
+    await click('.workspace-nav button:first-child');
+    await setField('[aria-label="Search projects"]','inbox');
+    await wait('.folder-card');
+    await setField('[aria-label="Search projects"]','');
     await submit('[aria-label="New project"]', 'Launch');
     await wait('.board h1',el=>el.textContent==='Launch');
+    assert(!find('.board-new [role=status]'),'Empty list name cannot be a duplicate');
     await submit('[aria-label="New list"]', 'In review');
     await submit('.board-column:nth-child(2) [aria-label="New task"]', 'Publish notes');
     await wait('.board-column:nth-child(2) .board-name');

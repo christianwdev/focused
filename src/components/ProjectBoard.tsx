@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronLeft, Folder, Plus } from 'lucide-react';
+import { Check, ChevronRight, Folders, FileText, Plus } from 'lucide-react';
 import type { Project, TaskItem } from '../../shared/types';
 import { useFocused } from '../context/FocusedContext';
 import { getTagColor } from '../utils/tags';
 import { compareOpenTasks } from '../utils/tasks';
+import { ProjectLibrary } from './ProjectLibrary';
 import { TaskEditorCard } from './TaskEditorCard';
 
 function NewItem({
@@ -19,7 +20,9 @@ function NewItem({
 }) {
   const [value, setValue] = useState('');
   const name = value.trim();
-  const duplicate = existing.some(item => item.toLowerCase() === name.toLowerCase());
+
+  const duplicate =
+    name.length > 0 && existing.some(item => item.toLowerCase() === name.toLowerCase());
 
   return (
     <form
@@ -197,79 +200,79 @@ function BoardLists({ project, onEdit }: { project: Project; onEdit: (id: string
   );
 }
 
-export function ProjectBoard() {
+type Page = 'board' | 'projects' | 'notes';
+
+export function ProjectBoard({ settingsOpen }: { settingsOpen: boolean }) {
   const { state, actions } = useFocused();
-  const [overview, setOverview] = useState(false);
+  const [page, setPage] = useState<Page>('board');
   const [editing, setEditing] = useState<string | null>(null);
   const project = state.projects.find(p => p.id === state.selectedProjectId);
   const task = state.tasks.find(t => t.id === editing);
-  const showFolders = overview || !project;
+  const owner = state.projects.find(p => p.id === task?.projectId);
+  const onBoard = page === 'board' && project;
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (settingsOpen || e.key !== 'Escape' || e.defaultPrevented) return;
 
       if (editing) setEditing(null);
-      else if (!showFolders) setOverview(true);
+      else if (page !== 'board') setPage('board');
+      else setPage('projects');
     };
 
     window.addEventListener('keydown', key);
 
     return () => window.removeEventListener('keydown', key);
-  }, [editing, showFolders]);
+  }, [editing, page, settingsOpen]);
 
   return (
     <main className="board">
-      <header>
-        {!showFolders && (
-          <button className="btn" type="button" onClick={() => setOverview(true)}>
-            <ChevronLeft size={14} />
-            Projects
+      <header className="workspace-nav">
+        <button
+          type="button"
+          aria-pressed={page === 'projects'}
+          onClick={() => setPage('projects')}
+        >
+          <Folders size={16} />
+          Projects
+        </button>
+        <button type="button" aria-pressed={page === 'notes'} onClick={() => setPage('notes')}>
+          <FileText size={16} />
+          Notes
+        </button>
+        <ChevronRight size={16} />
+        {onBoard ? (
+          <h1>{project.name}</h1>
+        ) : (
+          <button type="button" className="current-board" onClick={() => setPage('board')}>
+            {project?.name}
           </button>
         )}
-        <h1>{showFolders ? 'Projects' : project.name}</h1>
       </header>
-      {showFolders ? (
-        <div className="folder-grid">
-          {state.projects.map(p => {
-            const tasks = state.tasks.filter(t => t.projectId === p.id);
-            const open = tasks.filter(t => !t.completed).length;
-
-            return (
-              <button
-                type="button"
-                key={p.id}
-                className="folder-card"
-                aria-pressed={p.id === state.selectedProjectId}
-                onClick={async () => {
-                  await actions.editProject({ op: 'select', id: p.id });
-                  setOverview(false);
-                }}
-              >
-                <Folder size={22} />
-                <strong>{p.name}</strong>
-                <span>
-                  {open} open · {tasks.length - open} done
-                </span>
-              </button>
-            );
-          })}
-          <div className="folder-card">
-            <NewItem
-              label="New project"
-              maxLength={64}
-              existing={state.projects.map(p => p.name)}
-              onAdd={async name => {
-                await actions.editProject({ op: 'create', name });
-                setOverview(false);
-              }}
-            />
-          </div>
-        </div>
-      ) : (
+      {onBoard ? (
         <BoardLists key={project.id} project={project} onEdit={setEditing} />
+      ) : (
+        <ProjectLibrary
+          key={page}
+          notes={page === 'notes'}
+          onEdit={setEditing}
+          onOpen={async p => {
+            await actions.editProject({ op: 'select', id: p.id });
+            setPage('board');
+          }}
+        >
+          <NewItem
+            label="New project"
+            maxLength={64}
+            existing={state.projects.map(p => p.name)}
+            onAdd={async name => {
+              await actions.editProject({ op: 'create', name });
+              setPage('board');
+            }}
+          />
+        </ProjectLibrary>
       )}
-      {task && project && (
+      {task && owner && (
         <div className="overlay-backdrop" role="presentation" onClick={() => setEditing(null)}>
           <dialog
             open
@@ -278,11 +281,12 @@ export function ProjectBoard() {
             aria-label="Edit task"
           >
             <TaskEditorCard
+              key={task.id}
               task={task}
               allTags={Array.from(
                 new Set([
-                  ...project.lists,
-                  ...state.tasks.filter(t => t.projectId === project.id && t.tag).map(t => t.tag),
+                  ...owner.lists,
+                  ...state.tasks.filter(t => t.projectId === owner.id && t.tag).map(t => t.tag),
                 ]),
               )}
               isRunningThis={state.timer.running && state.timer.activeTaskId === task.id}

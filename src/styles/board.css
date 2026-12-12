@@ -4,12 +4,12 @@
   background: var(--bg);
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  padding: clamp(14px, 3vw, 44px);
+  gap: 24px;
+  padding: 0 clamp(18px, 2vw, 40px) 20px;
   color: var(--text);
 }
 .board header,
-.board h2,
+.board-column h2,
 .board-add,
 .board-moves,
 .board-task {
@@ -26,24 +26,17 @@
   font-weight: 600;
   letter-spacing: -0.03em;
 }
-.board h2 {
+.board-column h2 {
   font-size: 14px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.board h2 small {
+.board-column h2 small {
   margin-left: auto;
   font-size: 12px;
   color: var(--text-secondary);
   font-weight: 400;
 }
-.folder-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-  gap: 16px;
-  overflow: auto;
-}
-.folder-card,
 .board-column {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -52,32 +45,15 @@
   flex-direction: column;
   gap: 14px;
 }
-.folder-card {
-  padding: 22px;
-  text-align: left;
-  justify-content: center;
-  align-items: flex-start;
-  min-height: 154px;
-}
-.folder-card svg {
-  color: var(--mint);
-}
-.folder-card strong {
-  font-size: 17px;
-  overflow-wrap: anywhere;
-}
-.folder-card span,
 .board-cards p,
 .board-add span {
   color: var(--text-secondary);
   font-size: 12px;
 }
-.folder-card[aria-pressed='true'],
 .board-column[data-over='true'] {
   border-color: var(--mint-border);
   background: var(--mint-soft);
 }
-.folder-card:hover,
 .board-card:hover {
   border-color: var(--border-strong);
 }
@@ -160,8 +136,8 @@
   text-overflow: ellipsis;
 }
 .board-editor {
-  width: min(94vw, 460px);
-  max-height: 92vh;
+  width: min(94vw, 760px);
+  max-height: calc(100% - 20px);
   overflow: auto;
   background: none;
   border: none;
