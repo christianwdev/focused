@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { getFocusedApi } from '../bridge/focusedApi';
+import { useEffect, useState } from 'react';
 import type { TaskItem, TaskPatch } from '../../shared/types';
 import { parseTaskNotes, serializeTaskNotes, type SubStep } from '../utils/taskNotes';
 import { usePendingEdits } from './usePendingEdits';
@@ -10,6 +11,16 @@ export function useTaskEditorState(task: TaskItem, onUpdate: (patch: TaskPatch) 
   const [notesDraft, setNotesDraft] = useState(() => parseTaskNotes(task.notes));
   const [savedLabel, setSavedLabel] = useState<'idle' | 'saving' | 'saved'>('idle');
   const edits = usePendingEdits();
+
+  // Register after pending edits so unmount flushes drafts before releasing the task.
+  useEffect(() => {
+    const api = getFocusedApi();
+    api.setEditingTask(task.id).catch(console.error);
+
+    return () => {
+      api.setEditingTask('').catch(console.error);
+    };
+  }, [task.id]);
 
   const setBody = (body: string) => setNotesDraft(prev => ({ ...prev, body }));
   const setSteps = (steps: SubStep[]) => setNotesDraft(prev => ({ ...prev, steps }));

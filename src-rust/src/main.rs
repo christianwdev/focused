@@ -62,6 +62,7 @@ pub enum UserEvent {
         from_drawer: bool,
         raw: String,
     },
+    AgentWrite(Box<agent_api::workspace::Pending>),
     HideMiniDrawer(u64),
     TimerTick,
     GuardTick,
@@ -103,9 +104,12 @@ fn main() {
         }
     };
     let state = Arc::new(Mutex::new(initial));
-    let mut agent_api = agent_api::AgentApi::new(47831);
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
+    let writes = proxy.clone();
+    let mut agent_api = agent_api::AgentApi::new(47831, move |pending| {
+        let _ = writes.send_event(UserEvent::AgentWrite(pending));
+    });
 
     let (init_mode, init_top, init_opacity, init_locked) = {
         let s = lock_state(&state);
@@ -348,6 +352,15 @@ fn main() {
                 }
             }
 
+            Event::UserEvent(UserEvent::AgentWrite(pending)) => {
+                agent_api.apply(*pending, &state, store::try_save_state, |s| {
+                    tray_ctrl.update(s);
+                    if let Ok(json) = serde_json::to_string(s) {
+                        push_state_json_to_webview(&webview, &json);
+                        push_state_json_to_webview(&drawer_webview, &json);
+                    }
+                });
+            }
             Event::UserEvent(UserEvent::Ipc { from_drawer, raw }) => {
                 let caller_webview = if from_drawer {
                     &drawer_webview

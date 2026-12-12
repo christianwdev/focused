@@ -183,9 +183,20 @@ interface MiniDrawerSyncPayload {
   direction: MiniPlacement;
 }
 
-export type AgentApiAction = 'status' | 'enable' | 'disable' | 'reveal' | 'rotate';
+export type AgentApiAction =
+  | 'status'
+  | 'enable'
+  | 'disable'
+  | 'reveal'
+  | 'rotate'
+  | 'enablewrite'
+  | 'disablewrite'
+  | 'revealwrite'
+  | 'rotatewrite';
 
 export interface AgentApiStatus {
+  writeEnabled?: boolean;
+  writeToken?: string;
   endpoint: string | null;
   token?: string;
   error?: string;
@@ -254,6 +265,7 @@ export interface FocusedAPI {
   quitApp: (force?: boolean) => Promise<{ ok: boolean; error?: string }>;
   downloadUpdate: () => Promise<boolean>;
   openDataFolder: () => Promise<void>;
+  setEditingTask: (id: string) => Promise<void>;
   controlAgentApi: (action: AgentApiAction) => Promise<AgentApiStatus>;
 
   // Cloud Sync

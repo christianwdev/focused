@@ -28,7 +28,10 @@ fn desktop_workflows() {
     let (window, hwnd) =
         build_main_window(&event_loop, initial.settings.view_mode, true, 1.0, false);
     let state = Arc::new(Mutex::new(initial));
-    let mut agent_api = agent_api::AgentApi::new(0);
+    let writes = proxy.clone();
+    let mut agent_api = agent_api::AgentApi::new(0, move |pending| {
+        let _ = writes.send_event(UserEvent::AgentWrite(pending));
+    });
     let webview = build_webview(&window, proxy.clone());
     let (drawer_window, drawer_hwnd) = build_mini_drawer_window(&window, &event_loop, true, 1.0);
     let drawer_webview = build_mini_drawer_webview(&drawer_window, proxy.clone());
@@ -50,6 +53,14 @@ fn desktop_workflows() {
             *flow = ControlFlow::Exit;
             return;
         }
+        if let Event::UserEvent(UserEvent::AgentWrite(pending)) = event {
+            agent_api.apply(*pending, &state, store::try_save_state, |s| {
+                let snapshot = serde_json::to_string(s).unwrap();
+                push_state_json_to_webview(&webview, &snapshot);
+                push_state_json_to_webview(&drawer_webview, &snapshot);
+            });
+            return;
+        }
         let Event::UserEvent(UserEvent::Ipc { from_drawer, raw }) = event else {
             return;
         };
@@ -59,6 +70,36 @@ fn desktop_workflows() {
             &webview
         };
         assert!(!raw.starts_with("smoke-error:"), "{raw}");
+        if raw == "smoke:agent-write" {
+            let status =
+                agent_api.control(focused::domain::ipc::AgentApiAction::RevealWrite, &state);
+            let host = status["endpoint"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("http://")
+                .unwrap()
+                .strip_suffix("/v1/tasks")
+                .unwrap()
+                .to_owned();
+            let token = status["writeToken"].as_str().unwrap().to_owned();
+            let id = lock_state(&state)
+                .tasks
+                .iter()
+                .find(|t| t.project_id.is_empty() && t.pinned)
+                .unwrap()
+                .id
+                .clone();
+            std::thread::spawn(move || {
+                agent_api::tests::send_json(
+                    &host,
+                    &token,
+                    &format!("PATCH /v1/tasks/{id}"),
+                    &json!({"title":"Agent checked in"}),
+                    "smoke",
+                );
+            });
+            return;
+        }
         if let Some(params) = raw.strip_prefix("smoke:mouse:") {
             use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
             use windows_core::{w, HSTRING};
@@ -109,6 +150,7 @@ fn desktop_workflows() {
             }
             IpcCommand::StateGet
             | IpcCommand::AgentApi(_)
+            | IpcCommand::AgentEditing(_)
             | IpcCommand::TasksAdd(_)
             | IpcCommand::WindowMaximize(_)
             | IpcCommand::Project(_)

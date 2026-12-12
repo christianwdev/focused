@@ -86,6 +86,7 @@ fn parse_ipc_command(method: &str, args: Value) -> Result<IpcCommand, String> {
         "app:quit" => Ok(IpcCommand::AppQuit(decode_args(method, args)?)),
         "app:download-update" => Ok(IpcCommand::DownloadUpdate),
         "app:open-data-folder" => Ok(IpcCommand::AppOpenDataFolder),
+        "agent-api:editing" => Ok(IpcCommand::AgentEditing(decode_args(method, args)?)),
         "agent-api:control" => Ok(IpcCommand::AgentApi(decode_args(method, args)?)),
         "sync:get-config" => Ok(IpcCommand::SyncGetConfig),
         "sync:set-config" => Ok(IpcCommand::SyncSetConfig(decode_args(method, args)?)),
@@ -132,6 +133,10 @@ pub enum AgentApiAction {
     Disable,
     Reveal,
     Rotate,
+    EnableWrite,
+    DisableWrite,
+    RevealWrite,
+    RotateWrite,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -395,6 +400,7 @@ pub enum IpcCommand {
     DownloadUpdate,
 
     AgentApi(AgentApiAction),
+    AgentEditing(IdArg),
     SyncGetConfig,
     SyncSetConfig(SetSyncConfigArgs),
     StateApplySync(Box<ApplySyncedStateArgs>),

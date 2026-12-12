@@ -94,6 +94,7 @@ pub fn dispatch_domain_command(
         | IpcCommand::DownloadUpdate
         | IpcCommand::WindowMaximize(_)
         | IpcCommand::AgentApi(_)
+        | IpcCommand::AgentEditing(_)
         | IpcCommand::SyncGetConfig
         | IpcCommand::SyncSetConfig(_) => DispatchResult::noop(),
     };
@@ -124,31 +125,45 @@ fn project_name(state: &AppState, name: &str, except: Option<&str>) -> Option<St
     (!name.is_empty() && !duplicate).then_some(name)
 }
 
+/// Create a project without switching the open checklist.
+pub fn create_project(state: &mut AppState, name: &str) -> Option<String> {
+    let name = project_name(state, name, None)?;
+    let id = Uuid::new_v4().to_string();
+    state.projects.push(crate::domain::models::Project {
+        id: id.clone(),
+        name,
+        lists: vec![],
+    });
+    Some(id)
+}
+
+/// Rename in place without altering selection, task membership or the timer.
+pub fn rename_project(state: &mut AppState, id: &str, name: &str) -> bool {
+    let Some(name) = project_name(state, name, Some(id)) else {
+        return false;
+    };
+    let Some(project) = state
+        .projects
+        .iter_mut()
+        .find(|p| !p.id.is_empty() && p.id == id)
+    else {
+        return false;
+    };
+    project.name = name;
+    true
+}
+
 fn handle_project(state: &mut AppState, edit: crate::domain::ipc::ProjectEdit) -> DispatchResult {
     use crate::domain::ipc::ProjectEdit;
     let previous = state.selected_project_id.clone();
     match edit {
         ProjectEdit::Create { name } => {
-            if let Some(name) = project_name(state, &name, None) {
-                let id = Uuid::new_v4().to_string();
-                state.projects.push(crate::domain::models::Project {
-                    id: id.clone(),
-                    name,
-                    lists: vec![],
-                });
+            if let Some(id) = create_project(state, &name) {
                 state.selected_project_id = id;
             }
         }
         ProjectEdit::Rename { id, name } => {
-            if let Some(name) = project_name(state, &name, Some(&id)) {
-                if let Some(project) = state
-                    .projects
-                    .iter_mut()
-                    .find(|p| !p.id.is_empty() && p.id == id)
-                {
-                    project.name = name;
-                }
-            }
+            rename_project(state, &id, &name);
         }
         ProjectEdit::Delete { id } => {
             if !id.is_empty() && state.projects.iter().any(|p| p.id == id) {
@@ -212,8 +227,27 @@ fn handle_project(state: &mut AppState, edit: crate::domain::ipc::ProjectEdit) -
 }
 
 fn handle_tasks_add(state: &mut AppState, args: AddTaskArgs, now: DateTime<Utc>) -> DispatchResult {
-    let title = args.title.trim().to_string();
     let mut effects = Vec::new();
+    if let Some(id) = add_project_task(state, state.selected_project_id.clone(), args, now) {
+        if state.timer.active_task_id.is_none() && state.timer.session_started_at.is_none() {
+            state.timer.active_task_id = Some(id);
+        }
+        effects.push(SideEffect::SaveState);
+    }
+    DispatchResult::state_response(state, effects)
+}
+
+/// Add a card without changing the visible project or active timer.
+pub fn add_project_task(
+    state: &mut AppState,
+    project_id: String,
+    args: AddTaskArgs,
+    now: DateTime<Utc>,
+) -> Option<String> {
+    if !state.projects.iter().any(|p| p.id == project_id) {
+        return None;
+    }
+    let title = args.title.trim().to_string();
 
     if !title.is_empty() {
         let tag: String = args.tag.trim().chars().take(24).collect();
@@ -224,7 +258,7 @@ fn handle_tasks_add(state: &mut AppState, args: AddTaskArgs, now: DateTime<Utc>)
         state.tasks.insert(
             0,
             TaskItem {
-                project_id: state.selected_project_id.clone(),
+                project_id,
                 id: new_id.clone(),
                 title,
                 tag,
@@ -241,13 +275,10 @@ fn handle_tasks_add(state: &mut AppState, args: AddTaskArgs, now: DateTime<Utc>)
             },
         );
 
-        if state.timer.active_task_id.is_none() && state.timer.session_started_at.is_none() {
-            state.timer.active_task_id = Some(new_id);
-        }
-        effects.push(SideEffect::SaveState);
+        Some(new_id)
+    } else {
+        None
     }
-
-    DispatchResult::state_response(state, effects)
 }
 
 fn handle_tasks_update(
