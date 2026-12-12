@@ -24,7 +24,7 @@ export function UpdatesPanel() {
 
         setMessage(
           opened
-            ? 'Quit Focused when ready, then run the downloaded installer.'
+            ? 'Quit Focused from the tray, then run FocusedSetup.exe.'
             : 'Could not open the download.',
         );
       } else {

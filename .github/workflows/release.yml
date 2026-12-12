@@ -71,23 +71,32 @@ jobs:
           }
           ./scripts/package-setup.ps1
 
-      - name: Stage release artifacts and SHA-256 checksum
+      - name: Test the bundled installer
+        timeout-minutes: 5
+        shell: pwsh
+        run: ./scripts/test-setup.ps1
+
+      - name: Calculate installer checksum
+        id: installer
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path release | Out-Null
-          Copy-Item src-rust/target/release/focused.exe release/Focused.exe
-          $hash = (Get-FileHash release/Focused.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  Focused.exe" | Set-Content -Encoding ascii release/SHA256SUMS.txt
-
-          $setupHash = (Get-FileHash release/FocusedSetup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$setupHash  FocusedSetup.exe" | Add-Content -Encoding ascii release/SHA256SUMS.txt
+          $hash = (Get-FileHash release/FocusedSetup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: |
-            release/Focused.exe
-            release/FocusedSetup.exe
-            release/SHA256SUMS.txt
+          fail_on_unmatched_files: true
+          files: release/FocusedSetup.exe
+          body: |
+            **[Download Focused for Windows](${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}/FocusedSetup.exe)**
+
+            Run **FocusedSetup.exe** to install or update Focused. If Focused is running, quit it from the system tray first. Your tasks and settings stay in place.
+
+            <details>
+            <summary>Verify the download</summary>
+
+            SHA-256 `${{ steps.installer.outputs.sha256 }}`
+            </details>

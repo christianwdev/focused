@@ -11,5 +11,10 @@ test('only offer a newer stable release with an uploaded installer', () => {
     expect(newerRelease(current, { ...next, tag_name: tag })).toBeNull();
   expect(newerRelease(current, { ...next, prerelease: true })).toBeNull();
   expect(() => newerRelease(current, { ...next, assets: [] })).toThrow();
+
+  expect(() =>
+    newerRelease(current, { ...next, assets: [{ name: 'Focused.exe', state: 'uploaded' }] }),
+  ).toThrow();
+
   expect(() => newerRelease(current, { ...next, tag_name: 'bogus' })).toThrow();
 });

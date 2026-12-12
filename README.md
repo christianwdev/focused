@@ -2,6 +2,14 @@
 
 Lightweight native Windows desktop app for always-on-top task checklists, focus timers, distraction blocking, and multi-device cloud sync — built with a pure **Rust** domain core (`#![forbid(unsafe_code)]`), a thin native Windows shell (**`tao` + `wry` + `tray-icon` + `windows-sys`**), and an embedded **React + TypeScript + Vite** frontend.
 
+## Install on Windows
+
+**[Download Focused for Windows](https://github.com/christianwdev/focused/releases/latest/download/FocusedSetup.exe)**
+
+Open **FocusedSetup.exe** and choose **Install**. Setup installs the app for your Windows account and adds it to the Start menu. Leave **Launch Focused** checked to open it right away. If Microsoft Edge WebView2 is missing, setup needs an internet connection to install it.
+
+To update, quit Focused from the system tray after your session and run the same installer. Your tasks and settings stay in place.
+
 ## Features
 
 - **Always-on-top HUD & Compact Pill** — smoothly morphs between a full checklist/focus window and a pinned top-bar pill with a scrollable up-next drawer. Hover a task or tab to it to reveal the drag handle and Focus button. Clicking the title also starts focus.
@@ -70,7 +78,7 @@ Requests are limited to 32 KiB. Project names allow 64 characters, titles 240, t
 
 ## Updates and optional install counts
 
-**Settings → Preferences → Updates** checks the latest stable GitHub release on demand. A newer release with a published `FocusedSetup.exe` offers a browser download. Quit Focused when convenient, then run the per-user installer. It checks the app mutex and leaves user data alone. Windows CI compiles the Inno Setup installer. Tagged releases publish both executables and their SHA-256 checksums.
+**Settings → Preferences → Updates** checks the latest stable GitHub release on demand and opens the installer download in your browser. The release notes include the installer's SHA-256 checksum. Setup waits for you to quit Focused so it won't interrupt a session.
 
 Install reporting is absent unless the release build has a configured HTTPS endpoint. To host it separately, run `bun install-counter/server.ts` behind an HTTPS reverse proxy with rate limiting and request logging disabled. The service listens on loopback port 47901 by default. Set the GitHub Actions variable `FOCUSED_INSTALL_REPORT_URL` to the public HTTPS URL ending in `/installs` before building a release. Use `VITE_INSTALL_REPORT_URL` for a local build.
 
@@ -97,6 +105,8 @@ bun install
 bun run check:all   # Frontend and Rust suites, then WebView2 on a Windows desktop
 bun run build       # Build renderer + native Windows release binary
 ```
+
+Windows CI builds the installer with Inno Setup 6, tests a fresh install, an upgrade and removal, then publishes only `FocusedSetup.exe` on a release tag. For a local package, run `bun run package:setup` after the build. Packaging downloads and verifies Microsoft's signed WebView2 bootstrapper.
 
 Deploy to `%USERPROFILE%\Focused\Focused.exe`:
 

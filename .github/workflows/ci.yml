@@ -100,3 +100,8 @@ jobs:
             choco install innosetup --version=6.4.3 -y --no-progress
           }
           ./scripts/package-setup.ps1
+
+      - name: Test the bundled installer
+        timeout-minutes: 5
+        shell: pwsh
+        run: ./scripts/test-setup.ps1
