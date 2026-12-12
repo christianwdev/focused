@@ -1,3 +1,4 @@
+import { retainsWorkspace } from './syncWorkspace';
 import type { AppState, SyncConfig } from '../../shared/types';
 
 export type SyncStatus = 'disconnected' | 'syncing' | 'synced' | 'offline' | 'error';
@@ -7,6 +8,7 @@ type ApiEnvelope<TData> =
   | { success: false; error?: string; message?: string; fields?: Record<string, string> };
 
 type SyncPullData = {
+  workspaceSync?: boolean;
   revision: number;
   state: AppState | null;
   updatedAt: string | null;
@@ -246,7 +248,7 @@ export async function pushRemoteState(
   state: AppState,
 ): Promise<
   | { ok: true; data: SyncPushData; config: SyncConfig }
-  | { ok: false; unauthorized: boolean; error: string }
+  | { ok: false; unauthorized: boolean; incompatible?: boolean; error: string }
 > {
   if (!config.sessionToken) {
     return { ok: false, unauthorized: true, error: 'Not signed in.' };
@@ -281,6 +283,16 @@ export async function pushRemoteState(
         ok: false,
         unauthorized: false,
         error: readErrorMessage(body, `Push failed (${String(res.status)}).`),
+      };
+    }
+
+    if (!retainsWorkspace(state, body.data.state)) {
+      return {
+        ok: false,
+        unauthorized: false,
+        incompatible: true,
+        error:
+          'The sync server failed to preserve workspace data. Update focused-api before syncing again.',
       };
     }
 

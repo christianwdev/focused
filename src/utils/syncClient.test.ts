@@ -1,3 +1,4 @@
+import { canBackfillWorkspace, recoverWorkspace, retainsWorkspace } from './syncWorkspace';
 import { afterEach, describe, expect, it } from 'bun:test';
 import type { AppState, SyncConfig } from '../../shared/types';
 import {
@@ -244,5 +245,99 @@ describe('syncClient HTTP contract', () => {
     expect(cleared.csrfToken).toBeNull();
     expect(cleared.email).toBeNull();
     expect(cleared.revision).toBe(0);
+  });
+});
+
+function workspace() {
+  const state = makeSampleState();
+  state.projects.push({ id: 'work', name: 'Studio', lists: ['Review', 'Later'] });
+  state.selectedProjectId = 'work';
+
+  state.tasks = state.tasks.map(t => ({
+    ...t,
+    projectId: 'work',
+    repeatDays: 31,
+    todaySeconds: 50,
+  }));
+
+  return state;
+}
+
+function oldSnapshot() {
+  const state = makeSampleState();
+  Reflect.deleteProperty(state, 'projects');
+  Reflect.deleteProperty(state, 'selectedProjectId');
+
+  return state;
+}
+
+describe('workspace compatibility', () => {
+  it('only repairs missing workspace fields with a complete local copy', () => {
+    expect(canBackfillWorkspace(oldSnapshot(), workspace())).toBe(true);
+    expect(canBackfillWorkspace(oldSnapshot(), makeSampleState())).toBe(false);
+    expect(canBackfillWorkspace(oldSnapshot(), { ...workspace(), tasks: [] })).toBe(false);
+    expect(canBackfillWorkspace(makeSampleState(), workspace())).toBe(false);
+  });
+
+  it('preserves missing metadata for matching tasks on an already synced device', () => {
+    const local = workspace();
+    const remote = oldSnapshot();
+    remote.tasks = remote.tasks.map(t => ({ ...t, notes: 'Edited elsewhere' }));
+    const result = recoverWorkspace(remote, local, 3);
+    expect(result.projects).toEqual(local.projects);
+
+    expect(result.tasks[0]).toMatchObject({
+      notes: 'Edited elsewhere',
+      projectId: 'work',
+      repeatDays: 31,
+      todaySeconds: 50,
+    });
+
+    expect(recoverWorkspace(remote, local, 0)).toBe(remote);
+
+    expect(
+      recoverWorkspace({ ...remote, lastActiveDate: '2026-06-16' }, local, 3).tasks[0]
+        ?.todaySeconds,
+    ).toBeUndefined();
+  });
+
+  it('honors intentional removals and protects against a partial response', () => {
+    const local = workspace();
+    const incoming = makeSampleState();
+    expect(recoverWorkspace(incoming, local, 3)).toBe(incoming);
+    expect(retainsWorkspace(local, local)).toBe(true);
+
+    expect(
+      retainsWorkspace(local, {
+        ...local,
+        projects: local.projects.map(p => ({ ...p, lists: [] })),
+      }),
+    ).toBe(false);
+
+    for (const field of ['projectId', 'repeatDays', 'todaySeconds']) {
+      const damaged = workspace();
+
+      for (const task of damaged.tasks) Reflect.deleteProperty(task, field);
+      expect(retainsWorkspace(local, damaged)).toBe(false);
+    }
+  });
+
+  it('rejects a lossy success before applying a conflict or advancing the revision', async () => {
+    for (const merged of [true, false]) {
+      stubFetch(async () =>
+        Response.json({
+          success: true,
+          data: { state: oldSnapshot(), revision: 4, merged, updatedAt: '2026-06-15T12:00:00Z' },
+        }),
+      );
+
+      const response = await pushRemoteState(makeSyncConfig(), workspace());
+      expect(response.ok).toBe(false);
+
+      if (!response.ok) {
+        expect(response.incompatible).toBe(true);
+        expect(response.error).toContain('focused-api');
+      }
+    }
   });
 });
