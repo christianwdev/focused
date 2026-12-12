@@ -47,6 +47,7 @@
       await wait('.mini-queue-row[data-dragging=false]');
       pointer(window, 'pointermove', rows[1].getBoundingClientRect().bottom);
       await wait('.mini-queue-row[data-dragging=true]');
+      assert(grip.getBoundingClientRect().left < rows[0].querySelector('.mini-queue-title').getBoundingClientRect().left, 'Grip must be on the left');
       assert(getComputedStyle(grip).pointerEvents === 'auto', 'Drag handle disappeared mid-drag');
       pointer(window, 'pointerup', rows[1].getBoundingClientRect().bottom);
       await wait('.mini-queue-title', el => el.textContent === last && !find('[data-dragging=true]'));

@@ -21,13 +21,14 @@ export function MiniQueueDrawer({
   onFocusTask,
   onCompleteTask,
 }: MiniQueueDrawerProps) {
-  const { drag, displayedActiveTasks, rowRefs, startPointerDrag } = usePointerDrag({
-    activeTasks: tasks,
-    completingIds,
-    editingTaskId: null,
-    onUpdateTask,
-    onReorderList,
-  });
+  const { drag, displayedActiveTasks, rowRefs, suppressClickUntilRef, startPointerDrag } =
+    usePointerDrag({
+      activeTasks: tasks,
+      completingIds,
+      editingTaskId: null,
+      onUpdateTask,
+      onReorderList,
+    });
 
   if (tasks.length === 0) return null;
 
@@ -49,6 +50,9 @@ export function MiniQueueDrawer({
                 onPointerDown={e => startPointerDrag(e, task, idx)}
                 className={`mini-queue-row ${tierClass} ${isCompleting ? 'completing' : ''}`}
               >
+                <span className="mini-grip" title="Drag to reorder">
+                  <GripVertical size={13} />
+                </span>
                 <CompletionCheck
                   completing={isCompleting}
                   size="compact"
@@ -62,17 +66,20 @@ export function MiniQueueDrawer({
 
                 <button
                   type="button"
+                  data-drag-title=""
                   className="mini-queue-title"
-                  onClick={() => onFocusTask(task.id)}
+                  onClick={event => {
+                    if (event.detail === 0 || Date.now() >= suppressClickUntilRef.current)
+                      return onFocusTask(task.id);
+
+                    return undefined;
+                  }}
                   title={task.title}
                   disabled={isCompleting}
                 >
                   <span className="task-name-wrap">{task.title}</span>
                 </button>
                 <div className="mini-queue-actions">
-                  <span className="mini-grip" title="Drag to reorder">
-                    <GripVertical size={13} />
-                  </span>
                   <button
                     type="button"
                     className="row-focus-pill mini-focus-btn"
