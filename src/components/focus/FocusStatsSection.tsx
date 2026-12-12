@@ -90,6 +90,7 @@ export function FocusStatsSection({ state, onSelect }: FocusStatsSectionProps) {
     period === 'Today' ? (task.todaySeconds ?? 0) : task.totalSeconds;
 
   const trackedTasks = state.tasks
+    .filter(t => t.projectId === state.selectedProjectId)
     .filter(task => seconds(task) > 0)
     .toSorted((a, b) => seconds(b) - seconds(a));
 

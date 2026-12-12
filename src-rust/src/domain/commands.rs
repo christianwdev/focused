@@ -116,6 +116,7 @@ fn handle_state_get(state: &mut AppState, today: &str) -> DispatchResult {
 
 fn handle_project(state: &mut AppState, edit: crate::domain::ipc::ProjectEdit) -> DispatchResult {
     use crate::domain::ipc::ProjectEdit;
+    let previous = state.selected_project_id.clone();
     match edit {
         ProjectEdit::Create { name } => {
             let name: String = name.trim().chars().take(64).collect();
@@ -164,7 +165,20 @@ fn handle_project(state: &mut AppState, edit: crate::domain::ipc::ProjectEdit) -
             }
         }
     }
-    DispatchResult::state_response(state, vec![SideEffect::SaveState])
+    let moved = state.timer.active_task_id.as_ref().is_some_and(|id| {
+        state
+            .tasks
+            .iter()
+            .any(|t| &t.id == id && t.project_id != state.selected_project_id)
+    });
+    if (previous != state.selected_project_id || moved)
+        && !state.timer.running
+        && state.timer.elapsed_seconds == 0
+        && state.timer.session_started_at.is_none()
+    {
+        select_next_task(state);
+    }
+    DispatchResult::state_response(state, vec![SideEffect::SaveState, SideEffect::SyncTray])
 }
 
 fn handle_tasks_add(state: &mut AppState, args: AddTaskArgs, now: DateTime<Utc>) -> DispatchResult {
@@ -274,7 +288,7 @@ fn select_next_task(state: &mut AppState) {
     state.timer.active_task_id = state
         .tasks
         .iter()
-        .filter(|task| !task.completed)
+        .filter(|task| !task.completed && task.project_id == state.selected_project_id)
         .min_by_key(|task| (!task.pinned, task.order))
         .map(|task| task.id.clone());
 }
@@ -309,10 +323,14 @@ fn handle_tasks_reorder(state: &mut AppState, args: ReorderTaskArgs) -> Dispatch
     state.tasks.sort_by_key(|t| t.order);
 
     if let Some(idx) = state.tasks.iter().position(|t| t.id == args.id) {
+        let project = &state.tasks[idx].project_id;
         let swap_idx = match args.direction {
-            ReorderDirection::Up => idx.checked_sub(1),
-            ReorderDirection::Down if idx + 1 < state.tasks.len() => Some(idx + 1),
-            ReorderDirection::Down => None,
+            ReorderDirection::Up => (0..idx)
+                .rev()
+                .find(|&j| &state.tasks[j].project_id == project),
+            ReorderDirection::Down => {
+                (idx + 1..state.tasks.len()).find(|&j| &state.tasks[j].project_id == project)
+            }
         };
 
         if let Some(j) = swap_idx {
@@ -333,20 +351,20 @@ fn handle_tasks_reorder_list(state: &mut AppState, args: ReorderTasksListArgs) -
         pos_map.entry(id.clone()).or_insert(i as i64);
     }
 
-    let base = args.ordered_ids.len() as i64;
+    // Keep tasks outside the filtered view in their original slots.
     state.tasks.sort_by_key(|t| t.order);
-
-    let mut tail = 0i64;
-    for task in &mut state.tasks {
-        if let Some(&new_ord) = pos_map.get(&task.id) {
-            task.order = new_ord;
-        } else {
-            task.order = base + tail;
-            tail += 1;
+    let mut slots = Vec::new();
+    let mut visible = Vec::new();
+    for (index, t) in state.tasks.iter().enumerate() {
+        if t.project_id == state.selected_project_id && pos_map.contains_key(&t.id) {
+            slots.push(index);
+            visible.push(t.clone());
         }
     }
-
-    state.tasks.sort_by_key(|t| t.order);
+    visible.sort_by_key(|t| pos_map[&t.id]);
+    for (index, task) in slots.into_iter().zip(visible) {
+        state.tasks[index] = task;
+    }
     for (i, t) in state.tasks.iter_mut().enumerate() {
         t.order = i as i64;
     }
