@@ -1,3 +1,4 @@
+import { StepText } from './StepText';
 import type React from 'react';
 import { Check, Plus, X } from 'lucide-react';
 import { getSubstepKeys, type SubStep } from '../../utils/taskNotes';
@@ -7,6 +8,7 @@ interface EditorStepsSectionProps {
   newStepText: string;
   onNewStepChange: (val: string) => void;
   onAddStep: (e: React.FormEvent) => void;
+  onRename: (index: number, text: string) => void;
   onToggleStep: (index: number) => void;
   onRemoveStep: (index: number) => void;
 }
@@ -16,6 +18,7 @@ export function EditorStepsSection({
   newStepText,
   onNewStepChange,
   onAddStep,
+  onRename,
   onToggleStep,
   onRemoveStep,
 }: EditorStepsSectionProps) {
@@ -43,9 +46,11 @@ export function EditorStepsSection({
           >
             {step.done && <Check size={8} strokeWidth={3.2} />}
           </button>
-          <button type="button" className="substep-text" onClick={() => onToggleStep(idx)}>
-            {step.text}
-          </button>
+          <StepText
+            className="substep-text"
+            text={step.text}
+            onRename={text => onRename(idx, text)}
+          />
           <button
             type="button"
             className="substep-del"
