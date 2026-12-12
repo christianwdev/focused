@@ -15,7 +15,7 @@ interface FocusStripProps {
   menuOpen: boolean;
   onToggleMenu: () => void;
   onCloseMenu: () => void;
-  onSelectTask: (taskId: string) => Promise<void>;
+  onSelectTask: (taskId: string | null) => Promise<void>;
   onToggleTimer: () => Promise<void>;
 }
 
@@ -33,6 +33,7 @@ export function FocusStrip({
   onSelectTask,
   onToggleTimer,
 }: FocusStripProps) {
+  const trigger = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -45,7 +46,29 @@ export function FocusStrip({
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseMenu();
+      if (e.key === 'Escape') {
+        onCloseMenu();
+        trigger.current?.focus();
+
+        return;
+      }
+
+      if (
+        !menuRef.current?.contains(document.activeElement) ||
+        !['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)
+      )
+        return;
+      const items = Array.from(
+        menuRef.current.querySelectorAll<HTMLButtonElement>('.picker-option'),
+      );
+      e.preventDefault();
+      const current = items.findIndex(el => el === document.activeElement);
+      let index = current + (e.key === 'ArrowUp' ? -1 : 1);
+
+      if (e.key === 'Home') index = 0;
+
+      if (e.key === 'End' || (e.key === 'ArrowUp' && current < 0)) index = items.length - 1;
+      items[(index + items.length) % items.length]?.focus();
     };
 
     window.addEventListener('mousedown', onDown, true);
@@ -60,11 +83,31 @@ export function FocusStrip({
   const goalHours = Math.round((dailyGoalMinutes / 60) * 10) / 10;
 
   return (
-    <div className="focus-strip-wrap" ref={menuRef}>
+    <div
+      className="focus-strip-wrap"
+      ref={menuRef}
+      onBlur={e => {
+        if (!e.currentTarget.contains(e.relatedTarget)) onCloseMenu();
+      }}
+    >
       <div className={`focus-strip ${running ? 'running' : ''}`}>
         <button
           type="button"
           className="focus-strip-left focus-strip-trigger"
+          ref={trigger}
+          aria-expanded={menuOpen}
+          aria-controls={menuOpen ? 'focus-options' : undefined}
+          onKeyDown={e => {
+            if (!menuOpen && e.key === 'ArrowDown') {
+              e.preventDefault();
+              onToggleMenu();
+              requestAnimationFrame(() =>
+                menuRef.current
+                  ?.querySelector<HTMLButtonElement>('.picker-option.selected')
+                  ?.focus(),
+              );
+            }
+          }}
           onClick={onToggleMenu}
           title="Click to switch active task"
         >
@@ -109,11 +152,26 @@ export function FocusStrip({
       </div>
 
       {menuOpen && (
-        <div className="focus-switcher-popover">
+        <div id="focus-options" className="focus-switcher-popover">
           <div className="ac-hint">
             <span>Switch active task</span>
-            <span>Click to focus</span>
+            <span>{openTasks.length} open</span>
           </div>
+          <button
+            type="button"
+            aria-pressed={!activeTask}
+            className={activeTask ? 'picker-option' : 'picker-option selected'}
+            onClick={() => {
+              onCloseMenu();
+              trigger.current?.focus();
+
+              return onSelectTask(null);
+            }}
+          >
+            <span className="p-dot" />
+            <span className="focus-switcher-title">General focus</span>
+            {!activeTask && <Check size={11} />}
+          </button>
           {openTasks.map(task => {
             const isCurrent = activeTask?.id === task.id;
             const dotColor = task.tag ? getTagColor(task.tag) : 'rgba(255,255,255,0.25)';
@@ -121,16 +179,21 @@ export function FocusStrip({
             return (
               <button
                 key={task.id}
+                aria-pressed={isCurrent}
+                title={task.title}
                 type="button"
                 className={`picker-option ${isCurrent ? 'selected' : ''}`}
                 onClick={() => {
                   onCloseMenu();
+
+                  trigger.current?.focus();
 
                   return onSelectTask(task.id);
                 }}
               >
                 <span className="p-dot" style={{ background: dotColor }} />
                 <span className="focus-switcher-title">{task.title}</span>
+                {task.tag && <span className="switcher-tag">{task.tag}</span>}
                 {isCurrent && <Check size={11} color="var(--mint)" />}
               </button>
             );
