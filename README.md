@@ -12,7 +12,7 @@ Lightweight native Windows desktop app for always-on-top task checklists, focus 
 
 ## Projects and checklists
 
-Open **Full-screen projects** in the titlebar to see all folders. Existing tasks start in **Inbox**. Create a project, add a list and drag tasks across columns or use the list selector. Moving to a different project puts a task in **Unsorted**. Use **Back to checklist** to work on that project in the narrow window. The project selector also changes the compact queue. Switching projects leaves an active timer on its original task.
+Maximize the window or widen it to see the current project board. Choose **Projects** to see all folders. Existing tasks start in **Inbox**. Create a project, add a list and drag tasks across columns or use the list selector. Moving to a different project puts a task in **Unsorted**. Restore the window or narrow it to work on that project in the narrow window. The project selector also changes the compact queue. Switching projects leaves an active timer on its original task.
 
 List names appear as tags. Choose a tag before adding a task to put it in that list. Click a card to edit it, or click a step label to rename it. The check circle toggles completion. **Preview Markdown** shows formatted notes without loading external images.
 

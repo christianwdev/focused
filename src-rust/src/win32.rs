@@ -40,10 +40,19 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE,
     HTCAPTION, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, LWA_ALPHA, SWP_ASYNCWINDOWPOS,
     SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SWP_SHOWWINDOW, SW_HIDE, SW_MINIMIZE, SW_RESTORE, WM_NCLBUTTONDOWN, WS_EX_LAYERED,
+    SWP_SHOWWINDOW, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, WM_NCLBUTTONDOWN, WS_EX_LAYERED,
 };
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Use the native restore rectangle without reapplying Tao's cached styles.
+/// Rewriting the frameless window styles can leave a caption outline on the pill.
+pub fn set_maximized(hwnd: HWND, maximized: bool) {
+    // SAFETY: The event loop owns this live main window.
+    unsafe {
+        ShowWindow(hwnd, if maximized { SW_MAXIMIZE } else { SW_RESTORE });
+    }
+}
 
 fn to_wide(s: &str) -> Vec<u16> {
     OsStr::new(s)

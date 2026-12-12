@@ -92,7 +92,7 @@ pub fn dispatch_domain_command(
         | IpcCommand::GuardRunningApps
         | IpcCommand::SitesSyncHosts(_)
         | IpcCommand::DownloadUpdate
-        | IpcCommand::WindowBoard(_)
+        | IpcCommand::WindowMaximize(_)
         | IpcCommand::AgentApi(_)
         | IpcCommand::SyncGetConfig
         | IpcCommand::SyncSetConfig(_) => DispatchResult::noop(),

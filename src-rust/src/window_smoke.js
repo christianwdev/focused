@@ -128,7 +128,8 @@
     window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
     await wait('.focus-strip-trigger[aria-expanded=false]');
 
-    await click('[title="Full-screen projects"]');
+    await click('[title="Maximize window"]');
+    await click('.board header button');
     await submit('[aria-label="New project"]', 'Launch');
     await wait('.board h1',el=>el.textContent==='Launch');
     await submit('[aria-label="New list"]', 'In review');
@@ -138,8 +139,12 @@
     await wait('.board-column:first-child .board-name');
     await setField('[aria-label="Move to list"]','In review');
     await wait('.board-column:nth-child(2) .board-name');
-    await click('.board header button:last-child');
+    await click('[title="Restore window"]');
     await wait('.project-select');
+    window.ipc.postMessage('smoke:wide');
+    await wait('.board-name',el=>el.textContent==='Publish notes');
+    await wait('[title="Maximize window"]');
+    window.ipc.postMessage('smoke:narrow');
     await wait('.task-name-wrap',el=>el.textContent==='Publish notes');
     assert(document.querySelectorAll('.task-row-item').length===1,'Tasks leaked across projects');
     assert(find('.project-filter-strip .tag-text').textContent==='In review','Missing list tag');

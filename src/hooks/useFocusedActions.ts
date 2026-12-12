@@ -16,7 +16,6 @@ export type ToastMessage = { kind: 'error' | 'info'; text: string };
 
 export interface FocusedActions {
   editProject: (edit: ProjectEdit) => Promise<void>;
-  setBoard: (open: boolean) => Promise<boolean>;
   addTask: (title: string, tag: string) => Promise<void>;
   updateTask: (id: string, patch: TaskPatch) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
@@ -61,7 +60,6 @@ export function useFocusedActions({
 
   return {
     editProject: async edit => setState(await api.editProject(edit)),
-    setBoard: open => api.setBoard(open),
     addTask: async (title, tag) => setState(await api.addTask({ title, tag })),
     updateTask: async (id, patch) => setState(await api.updateTask(id, patch)),
     deleteTask: async id => setState(await api.deleteTask(id)),

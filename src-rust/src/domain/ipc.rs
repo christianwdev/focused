@@ -54,7 +54,7 @@ fn parse_ipc_command(method: &str, args: Value) -> Result<IpcCommand, String> {
     match method {
         "state:get" => Ok(IpcCommand::StateGet),
         "projects:edit" => Ok(IpcCommand::Project(decode_args(method, args)?)),
-        "window:board" => Ok(IpcCommand::WindowBoard(decode_args(method, args)?)),
+        "window:maximize" => Ok(IpcCommand::WindowMaximize(decode_args(method, args)?)),
         "tasks:add" => Ok(IpcCommand::TasksAdd(decode_args(method, args)?)),
         "tasks:update" => Ok(IpcCommand::TasksUpdate(decode_args(method, args)?)),
         "tasks:delete" => Ok(IpcCommand::TasksDelete(decode_args(method, args)?)),
@@ -325,13 +325,18 @@ pub struct ApplySyncedStateArgs {
     pub state: AppState,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct MaximizeArgs {
+    pub maximized: Option<bool>,
+}
+
 /// Exhaustive, strongly-typed IPC protocol between the React WebView2 frontend and the Rust core.
 #[derive(Debug, Clone)]
 pub enum IpcCommand {
     StateGet,
 
     Project(ProjectEdit),
-    WindowBoard(bool),
+    WindowMaximize(MaximizeArgs),
     TasksAdd(AddTaskArgs),
     TasksUpdate(UpdateTaskArgs),
     TasksDelete(IdArg),

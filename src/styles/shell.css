@@ -10,6 +10,11 @@
   overflow: hidden;
 }
 
+.app-shell.maximized {
+  border: none;
+  border-radius: 0;
+}
+
 /* Subtle top ambient sheen that only glows meaningfully when active */
 .app-shell::before {
   content: '';

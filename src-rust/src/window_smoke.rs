@@ -41,6 +41,7 @@ fn desktop_workflows() {
         ShowWindow(hwnd, SW_RESTORE);
     }
     let deadline = Instant::now() + Duration::from_secs(45);
+    let normal_size = window.inner_size();
     let mut hides = 0;
     let mut pins = 0;
     event_loop.run_return(|event, _, flow| {
@@ -58,7 +59,21 @@ fn desktop_workflows() {
             &webview
         };
         assert!(!raw.starts_with("smoke-error:"), "{raw}");
+        if matches!(raw.as_str(), "smoke:wide" | "smoke:narrow") {
+            assert!(!window.is_maximized());
+            if raw == "smoke:wide" {
+                assert_eq!(window.inner_size(), normal_size);
+                window.set_inner_size(tao::dpi::LogicalSize::new(880.0, 600.0));
+            } else {
+                window.set_inner_size(normal_size);
+            }
+            return;
+        }
         let request: IpcEnvelope = serde_json::from_str(&raw).unwrap();
+        let maximize = match &request.command {
+            IpcCommand::WindowMaximize(args) => args.maximized,
+            _ => None,
+        };
         let pinning = matches!(request.command, IpcCommand::SettingsUpdate(_));
         let hiding = matches!(request.command, IpcCommand::WindowHideToTray);
         let focusing = matches!(request.command, IpcCommand::TimerStart(_));
@@ -73,7 +88,7 @@ fn desktop_workflows() {
             IpcCommand::StateGet
             | IpcCommand::AgentApi(_)
             | IpcCommand::TasksAdd(_)
-            | IpcCommand::WindowBoard(_)
+            | IpcCommand::WindowMaximize(_)
             | IpcCommand::Project(_)
             | IpcCommand::WindowGetMiniPlacement
             | IpcCommand::WindowSetMiniExpanded(_)
@@ -101,6 +116,11 @@ fn desktop_workflows() {
             control_flow: flow,
         };
         handle_ipc_message(&raw, &mut ctx);
+        if let Some(expected) = maximize {
+            assert!(window.fullscreen().is_none());
+            assert_eq!(window.is_maximized(), expected);
+            assert!(window.is_visible());
+        }
         if pinning {
             pins += 1;
             assert!(window.is_visible());

@@ -66,6 +66,9 @@ impl WindowGeometry {
     ) {
         let next_is_full = next_mode == ViewMode::Full;
         if !next_is_full {
+            if window.is_maximized() {
+                win32::set_maximized(hwnd, false);
+            }
             self.full_saved_size = window.inner_size();
         }
 
@@ -220,14 +223,13 @@ pub fn build_main_window(
     let window_icon = TaoIcon::from_rgba(w_rgba.clone(), iw, ih).ok();
     let taskbar_icon = TaoIcon::from_rgba(w_rgba, iw, ih).ok();
     let (init_w, init_h) = mode_dimensions(init_mode);
-    let init_is_full = init_mode == ViewMode::Full;
 
     let window = WindowBuilder::new()
         .with_title("Focused")
         .with_decorations(false)
         .with_transparent(true)
         .with_undecorated_shadow(false)
-        .with_resizable(init_is_full)
+        .with_resizable(true)
         .with_always_on_top(init_top)
         .with_inner_size(LogicalSize::new(init_w, init_h))
         .with_min_inner_size(LogicalSize::new(MINI_W, MINI_H_COLLAPSED))
