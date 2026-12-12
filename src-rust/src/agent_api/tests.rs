@@ -112,7 +112,11 @@ fn task_snapshots_are_live_filtered_and_limited_to_the_public_fields() {
         task.notes = "line one\n\"two\"".into();
         task.repeat_days = 31;
         task.today_seconds = 42;
-        serde_json::to_value(task).unwrap()
+        task.project_id = "private-project".into();
+        let mut expected = serde_json::to_value(task).unwrap();
+        // Board membership is internal. The v1 task response must stay unchanged.
+        expected.as_object_mut().unwrap().remove("projectId");
+        expected
     };
     let completed = get(&host, &key, "/v1/tasks?status=completed", 200);
     assert_eq!(completed, json!({"tasks":[expected]}));

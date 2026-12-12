@@ -26,6 +26,8 @@ afterEach(() => {
 function makeSampleState(): AppState {
   return {
     version: 2,
+    projects: [{ id: '', name: 'Inbox', lists: [] }],
+    selectedProjectId: '',
     lastActiveDate: '2026-06-15',
     tasks: [
       {

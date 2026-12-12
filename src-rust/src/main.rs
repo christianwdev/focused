@@ -194,6 +194,9 @@ fn main() {
             }
 
             Event::UserEvent(UserEvent::TrayToggleCompact) => {
+                if window.fullscreen().is_some() {
+                    window.set_fullscreen(None);
+                }
                 let (state_json, compact_dir) = {
                     let mut s = lock_state(&state);
                     let next_mode = s.settings.view_mode.toggled();

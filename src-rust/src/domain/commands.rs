@@ -32,6 +32,7 @@ pub fn dispatch_domain_command(
     let result = match command {
         IpcCommand::StateGet => handle_state_get(state, today),
 
+        IpcCommand::Project(edit) => handle_project(state, edit),
         IpcCommand::TasksAdd(args) => handle_tasks_add(state, args, now),
         IpcCommand::TasksUpdate(args) => handle_tasks_update(state, args, now, today),
         IpcCommand::TasksDelete(args) => handle_tasks_delete(state, args, now, today),
@@ -82,7 +83,7 @@ pub fn dispatch_domain_command(
         IpcCommand::WindowHideToTray => DispatchResult::effect_only(SideEffect::HideToTray),
         IpcCommand::AppOpenDataFolder => DispatchResult::effect_only(SideEffect::OpenDataFolder),
 
-        IpcCommand::StateApplySync(args) => handle_apply_sync(state, args, now, today),
+        IpcCommand::StateApplySync(args) => handle_apply_sync(state, *args, now, today),
         IpcCommand::AppQuit(args) => handle_app_quit(state, args),
 
         // Shell-only commands (should be intercepted before domain dispatch).
@@ -90,6 +91,7 @@ pub fn dispatch_domain_command(
         | IpcCommand::WindowGetMiniPlacement
         | IpcCommand::GuardRunningApps
         | IpcCommand::SitesSyncHosts(_)
+        | IpcCommand::WindowBoard(_)
         | IpcCommand::AgentApi(_)
         | IpcCommand::SyncGetConfig
         | IpcCommand::SyncSetConfig(_) => DispatchResult::noop(),
@@ -112,6 +114,59 @@ fn handle_state_get(state: &mut AppState, today: &str) -> DispatchResult {
     }
 }
 
+fn handle_project(state: &mut AppState, edit: crate::domain::ipc::ProjectEdit) -> DispatchResult {
+    use crate::domain::ipc::ProjectEdit;
+    match edit {
+        ProjectEdit::Create { name } => {
+            let name: String = name.trim().chars().take(64).collect();
+            if !name.is_empty()
+                && !state
+                    .projects
+                    .iter()
+                    .any(|p| p.name.eq_ignore_ascii_case(&name))
+            {
+                let id = Uuid::new_v4().to_string();
+                state.projects.push(crate::domain::models::Project {
+                    id: id.clone(),
+                    name,
+                    lists: vec![],
+                });
+                state.selected_project_id = id;
+            }
+        }
+        ProjectEdit::Select { id } => {
+            if state.projects.iter().any(|p| p.id == id) {
+                state.selected_project_id = id;
+            }
+        }
+        ProjectEdit::AddList { name } => {
+            let name: String = name.trim().chars().take(24).collect();
+            if let Some(project) = state
+                .projects
+                .iter_mut()
+                .find(|p| p.id == state.selected_project_id)
+            {
+                if !name.is_empty() && !project.lists.contains(&name) {
+                    project.lists.push(name);
+                }
+            }
+        }
+        ProjectEdit::Move { task, project } => {
+            if state.projects.iter().any(|p| p.id == project) {
+                if let Some(t) = state
+                    .tasks
+                    .iter_mut()
+                    .find(|t| t.id == task && t.project_id != project)
+                {
+                    t.project_id = project;
+                    t.tag.clear();
+                }
+            }
+        }
+    }
+    DispatchResult::state_response(state, vec![SideEffect::SaveState])
+}
+
 fn handle_tasks_add(state: &mut AppState, args: AddTaskArgs, now: DateTime<Utc>) -> DispatchResult {
     let title = args.title.trim().to_string();
     let mut effects = Vec::new();
@@ -125,6 +180,7 @@ fn handle_tasks_add(state: &mut AppState, args: AddTaskArgs, now: DateTime<Utc>)
         state.tasks.insert(
             0,
             TaskItem {
+                project_id: state.selected_project_id.clone(),
                 id: new_id.clone(),
                 title,
                 tag,
@@ -679,6 +735,8 @@ fn handle_apply_sync(
         state.timer.active_task_id = None;
     }
     state.tasks = remote.tasks;
+    state.projects = remote.projects;
+    crate::domain::state::normalize_projects(state);
     if !strict {
         state.guarded_apps = remote.guarded_apps;
         sanitize_guarded_apps(&mut state.guarded_apps);
