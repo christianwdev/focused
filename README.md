@@ -10,6 +10,12 @@ Lightweight native Windows desktop app for always-on-top task checklists, focus 
 - **Distraction Guard & Strict Lockdown** — zero-admin process and browser-tab blocking, optional OS `hosts` sync, tamper-resistant Strict Lockdown, and built-in anti-cheat / active-match safety exclusions.
 - **Cloud Sync** — optional multi-device sync with configurable API endpoint (defaults to `https://focused-api.christianw.dev`).
 
+## Projects and checklists
+
+Open **Full-screen projects** in the titlebar to see all folders. Existing tasks start in **Inbox**. Create a project, add a list and drag tasks across columns or use the list selector. Moving to a different project puts a task in **Unsorted**. Use **Back to checklist** to work on that project in the narrow window. The project selector also changes the compact queue. Switching projects leaves an active timer on its original task.
+
+List names appear as tags. Choose a tag before adding a task to put it in that list. Click a card to edit it, or click a step label to rename it. The check circle toggles completion. **Preview Markdown** shows formatted notes without loading external images.
+
 ## Local task API for agents and apps
 
 Open **Settings → Preferences → Integrations** and enable **Local task API**. Choose **Show key → Copy** and give the key to a trusted local client through its secret settings. Anyone with the key on this PC can read all current tasks, including completed tasks, notes, steps, schedules and tracked time. The API has no write operations or access to Guard, account settings or other app data.
@@ -54,7 +60,7 @@ Focused uses a layered verification stack:
 - **Tests:** Rust domain integration tests, `proptest` property tests, a 20,000-step seeded **Deterministic Simulation Test**, and `bun test` + `fast-check` frontend suites.
 - **Formal spec:** TLA+ model of the Lockdown + Guard state machine in [`specs/LockdownGuard.tla`](./specs/LockdownGuard.tla).
 
-The Windows workflow test runs in local checks, on pull requests and before publishing a release. It uses the bundled renderer and temporary storage, with no guard workers or cloud login. It checks both pin controls, tray visibility after an external restore, task priority, tags, recurrence, navigation, and compact reordering and focus. To reproduce a regression, add the interaction to `src-rust/src/window_smoke.js` and assert native state in `window_smoke.rs`. Keep timer and schedule edge cases in the deterministic Rust tests.
+The Windows workflow test runs in local checks, on pull requests and before publishing a release. It uses the bundled renderer and temporary storage, with no guard workers or cloud login. It checks both pin controls, tray visibility after an external restore, task priority, step edits, Markdown preview, recurrence, focus selection, project and list changes, Guard search, API key rotation, and compact reordering and focus. To reproduce a regression, add the interaction to `src-rust/src/window_smoke.js` and assert native state in `window_smoke.rs`. Keep timer and schedule edge cases in the deterministic Rust tests.
 
 ## Development
 

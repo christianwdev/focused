@@ -3,7 +3,7 @@
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
   const find = selector => document.querySelector(selector);
   async function wait(selector, check = () => true) {
-    const deadline = Date.now() + 6000;
+    const deadline = Date.now() + (selector === '.mini-play-btn.running' ? 15000 : 6000);
     while (Date.now() < deadline) {
       const el = find(selector);
       if (el && check(el)) return el;
@@ -12,6 +12,18 @@
     throw new Error('Timed out waiting for ' + selector);
   }
   const click = async selector => (await wait(selector)).click();
+  async function setField(selector, value) {
+    const el = await wait(selector);
+    const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+    descriptor.set.call(el, value);
+    el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+    return el;
+  }
+  async function submit(selector, value) {
+    const input = await setField(selector, value);
+    await delay(30);
+    input.form.requestSubmit();
+  }
   const assert = (ok, message) => { if (!ok) throw new Error(message); };
   const fail = error => window.ipc.postMessage('smoke-error: ' + error);
   window.addEventListener('error', event => fail(event.message));
@@ -43,7 +55,8 @@
       const pointer = (target, name, y) => target.dispatchEvent(new PointerEvent(name, {
         bubbles: true, pointerId: 1, clientY: y, clientX: 12, button: 0,
       }));
-      pointer(grip, 'pointerdown', grip.getBoundingClientRect().top);
+      const dragTitle = rows[0].querySelector('.mini-queue-title');
+      pointer(dragTitle, 'pointerdown', dragTitle.getBoundingClientRect().top);
       await wait('.mini-queue-row[data-dragging=false]');
       pointer(window, 'pointermove', rows[1].getBoundingClientRect().bottom);
       await wait('.mini-queue-row[data-dragging=true]');
@@ -51,6 +64,8 @@
       assert(getComputedStyle(grip).pointerEvents === 'auto', 'Drag handle disappeared mid-drag');
       pointer(window, 'pointerup', rows[1].getBoundingClientRect().bottom);
       await wait('.mini-queue-title', el => el.textContent === last && !find('[data-dragging=true]'));
+      dragTitle.dispatchEvent(new MouseEvent('click', {bubbles:true,detail:1}));
+      await delay(40);
       find('.mini-queue-title').focus();
       await click('.mini-focus-btn');
       return;
@@ -60,6 +75,15 @@
     assert(tag.clientWidth > 0 && tag.scrollHeight <= tag.clientHeight && getComputedStyle(tag).whiteSpace === 'nowrap', 'Long tag wrapped');
     const step = await wait('.inline-substeps-tree');
     assert(getComputedStyle(step).borderLeftWidth === '0px', 'Unexpected left rule on task steps');
+    await click('.inline-substep-text');
+    const rename = await setField('.step-rename', 'Check the board');
+    rename.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    await wait('.inline-substep-text', el => el.textContent==='Check the board');
+    assert(!find('.inline-substep-item.done'), 'Renaming completed a step');
+    await click('.inline-substep-item .substep-check');
+    await wait('.inline-substep-item.done');
+    await click('.inline-substep-item .substep-check');
+    await wait('.inline-substep-item:not(.done)');
     await click('.project-tag-btn');
     await wait('.picker-input');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
@@ -67,12 +91,53 @@
     await wait('.task-row-item:first-child [title="Star as priority"]');
     await click('.task-row-item:first-child [title="Star as priority"]');
     await wait('[title="Unpin priority"]');
-    await click('.task-name');
+    await click('.task-row-item');
+    await click('.substep-text');
+    const editing = await setField('.step-rename','Scrap this');
+    editing.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    await wait('.substep-text',el=>el.textContent==='Check the board');
+    const notes=await setField('.editor-notes-pad', '**Release notes**\n\n![private](https://example.invalid/pixel)\n\n<script>throw 1</script>');
+    notes.focus(); notes.blur();
+    await click('.note-toolbar button');
+    await wait('.note-preview strong',el=>el.textContent==='Release notes');
+    assert(!find('.note-preview img,.note-preview script'), 'Unsafe Markdown preview');
+    const props = find('.editor-props-row');
+    assert(props.offsetLeft===find('.editor-steps-section').offsetLeft && getComputedStyle(props).paddingLeft==='0px','Properties and steps are misaligned');
     await click('[aria-label="Repeat schedule"]');
     await click('.repeat-presets button:nth-child(3)');
     await wait('.repeat-days button[aria-pressed=true]');
     await click('.editor-footer-actions .btn-primary');
     await wait('.daily-pill');
+    await click('.focus-strip-trigger');
+    const option=await wait('.focus-switcher-popover .picker-option');
+    option.focus();
+    window.dispatchEvent(new KeyboardEvent('keydown',{key:'End'}));
+    assert(document.activeElement===find('.focus-switcher-popover .picker-option:last-child'),'Focus menu did not move to last task');
+    window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
+    await wait('.focus-strip-trigger[aria-expanded=false]');
+
+    await click('[title="Full-screen projects"]');
+    await submit('[aria-label="New project"]', 'Launch');
+    await wait('.board h1',el=>el.textContent==='Launch');
+    await submit('[aria-label="New list"]', 'In review');
+    await submit('.board-column:nth-child(2) [aria-label="New task"]', 'Publish notes');
+    await wait('.board-column:nth-child(2) .board-name');
+    await setField('[aria-label="Move to list"]','');
+    await wait('.board-column:first-child .board-name');
+    await setField('[aria-label="Move to list"]','In review');
+    await wait('.board-column:nth-child(2) .board-name');
+    await click('.board header button:last-child');
+    await wait('.project-select');
+    await wait('.task-name-wrap',el=>el.textContent==='Publish notes');
+    assert(document.querySelectorAll('.task-row-item').length===1,'Tasks leaked across projects');
+    assert(find('.project-filter-strip .tag-text').textContent==='In review','Missing list tag');
+    await click('.project-filter-strip .chip:last-child');
+    await wait('.pending-tag-pill .tag-text',el=>el.textContent==='In review');
+    await submit('.command-input','Second note');
+    await wait('.task-name-wrap',el=>el.textContent==='Second note');
+    await setField('.project-select','');
+    await wait('.daily-pill');
+    assert(![...document.querySelectorAll('.project-filter-strip .tag-text')].some(el=>el.textContent==='In review'),'Tag leaked between projects');
     await click('.nav-item:nth-child(2)');
     await wait('.focus-select-full');
     await wait('.tracked-task-time', el => el.textContent === '1m');
@@ -81,6 +146,11 @@
     await click('.nav-item:nth-child(3)');
     await click('.guard-filters button:nth-child(2)');
     await wait('.guard-filters button:nth-child(2)[aria-pressed=true]');
+    await setField('[aria-label="Find a rule"]','no-such-app-123');
+    await wait('.empty-state');
+    assert(!find('.guard-bulk-btn'), 'No visible rules should offer bulk changes');
+    await click('.guard-rule-title button');
+    await wait('.guard-add-input');
     await click('[title="Settings"]');
     await wait('.prefs-panel [aria-label="Toggle Pin Always on Top"][aria-pressed=true]');
     const apiToggle = '[aria-label="Local task API"]:enabled';
