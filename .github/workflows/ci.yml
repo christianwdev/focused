@@ -92,3 +92,11 @@ jobs:
       - name: Build Windows release binary
         working-directory: src-rust
         run: cargo build --release
+
+      - name: Build the per-user installer
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --version=6.4.3 -y --no-progress
+          }
+          ./scripts/package-setup.ps1

@@ -91,6 +91,7 @@ pub fn dispatch_domain_command(
         | IpcCommand::WindowGetMiniPlacement
         | IpcCommand::GuardRunningApps
         | IpcCommand::SitesSyncHosts(_)
+        | IpcCommand::DownloadUpdate
         | IpcCommand::WindowBoard(_)
         | IpcCommand::AgentApi(_)
         | IpcCommand::SyncGetConfig

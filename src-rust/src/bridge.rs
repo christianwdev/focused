@@ -126,6 +126,7 @@ const INIT_SCRIPT: &str = r#"
     },
     minimizeToTray: () => call('window:hide-to-tray'),
     quitApp: (force) => call('app:quit', { force: Boolean(force) }),
+    downloadUpdate: () => call('app:download-update'),
     openDataFolder: () => call('app:open-data-folder'),
     controlAgentApi: (action) => call('agent-api:control', action),
     getSyncConfig: () => call('sync:get-config'),
@@ -264,6 +265,13 @@ pub fn handle_ipc_message(raw: &str, ctx: &mut ShellContext<'_>) {
             resolve_ipc(ctx.caller_webview, envelope.id, &val);
         }
 
+        IpcCommand::DownloadUpdate => {
+            // Only open this repository's release installer in the default browser.
+            let started = std::process::Command::new("explorer.exe")
+                .arg("https://github.com/christianwdev/focused/releases/latest/download/FocusedSetup.exe")
+                .spawn().is_ok();
+            resolve_ipc(ctx.caller_webview, envelope.id, &json!(started));
+        }
         IpcCommand::WindowBoard(open) => {
             ctx.window
                 .set_fullscreen(open.then_some(tao::window::Fullscreen::Borderless(None)));
