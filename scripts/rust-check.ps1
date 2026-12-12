@@ -16,6 +16,10 @@ try {
   Write-Host '==> Running Rust tests...' -ForegroundColor Cyan
   cargo test
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  Write-Host '==> Exercising native Windows workflows in WebView2...' -ForegroundColor Cyan
+  cargo test --bin focused window_smoke -- --ignored --nocapture
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally {
   Pop-Location
 }

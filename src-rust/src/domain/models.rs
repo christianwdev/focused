@@ -131,12 +131,21 @@ pub struct TaskItem {
     pub pinned: bool,
     #[serde(default)]
     pub daily: bool,
+    /// Monday is bit 0, Sunday is bit 6. Daily tasks keep their legacy flag.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub repeat_days: u8,
     #[serde(default)]
     pub total_seconds: u64,
+    #[serde(default)]
+    pub today_seconds: u64,
     #[serde(default)]
     pub created_at: String,
     #[serde(default)]
     pub order: i64,
+}
+
+fn is_zero(value: &u8) -> bool {
+    *value == 0
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

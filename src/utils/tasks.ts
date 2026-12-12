@@ -21,3 +21,19 @@ export function getMiniProgressColor(locked: boolean, running: boolean): string 
 
   return 'rgba(255,255,255,0.24)';
 }
+
+export const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+
+export function repeatMask(task: TaskItem) {
+  return task.daily ? 127 : (task.repeatDays ?? 0);
+}
+
+export function repeatLabel(days: number) {
+  if (days === 127) return 'Daily';
+
+  if (days === 31) return 'Weekdays';
+
+  if (days === 96) return 'Weekends';
+
+  return WEEK.filter((_, i) => (days & (1 << i)) !== 0).join(', ');
+}

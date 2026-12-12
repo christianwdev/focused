@@ -26,7 +26,7 @@ export function FloatingDragOverlay({ drag }: FloatingDragOverlayProps) {
         {drag.task.tag && (
           <div className="project-dot-label floating-drag-tag">
             <span className="p-dot" style={{ background: getTagColor(drag.task.tag) }} />
-            {drag.task.tag}
+            <span className="tag-text">{drag.task.tag}</span>
           </div>
         )}
       </div>

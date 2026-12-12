@@ -72,12 +72,22 @@ jobs:
         with:
           workspaces: src-rust
 
-      - name: Rust format, clippy, and full test suite
+      - name: Check Rust formatting
         working-directory: src-rust
-        run: |
-          cargo fmt --check
-          cargo clippy --all-targets -- -D warnings
-          cargo test
+        run: cargo fmt --check
+
+      - name: Lint all Windows targets
+        working-directory: src-rust
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run Rust tests
+        working-directory: src-rust
+        run: cargo test
+
+      - name: Exercise Windows workflows in WebView2
+        timeout-minutes: 5
+        working-directory: src-rust
+        run: cargo test --bin focused window_smoke -- --ignored --nocapture
 
       - name: Build Windows release binary
         working-directory: src-rust

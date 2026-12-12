@@ -27,11 +27,12 @@ export function PreferencesPanel({
         <div className="surface-group">
           <div className="prefs-row">
             <div>
-              <div className="prefs-row-title">Pin Always on Top</div>
+              <div className="prefs-row-title">Always on top</div>
               <div className="prefs-row-sub">Keep Focused floating above other windows</div>
             </div>
             <button
               type="button"
+              aria-pressed={settings.alwaysOnTop}
               aria-label="Toggle Pin Always on Top"
               className={`toggle ${settings.alwaysOnTop ? 'on' : ''}`}
               onClick={() => onUpdate({ alwaysOnTop: !settings.alwaysOnTop })}
@@ -40,11 +41,12 @@ export function PreferencesPanel({
 
           <div className="prefs-row">
             <div>
-              <div className="prefs-row-title">Launch on Startup</div>
+              <div className="prefs-row-title">Start with Windows</div>
               <div className="prefs-row-sub">Auto-open when signing into Windows</div>
             </div>
             <button
               type="button"
+              aria-pressed={settings.launchOnStartup}
               aria-label="Toggle Launch on Startup"
               className={`toggle ${settings.launchOnStartup ? 'on' : ''}`}
               onClick={() => onUpdate({ launchOnStartup: !settings.launchOnStartup })}
@@ -53,7 +55,7 @@ export function PreferencesPanel({
 
           <div className="prefs-row prefs-row-stack">
             <div className="row-between prefs-row-head">
-              <span className="prefs-row-title">Window Opacity</span>
+              <span className="prefs-row-title">Window opacity</span>
               <span className="tabular prefs-opacity-badge">
                 {Math.round(settings.opacity * 100)}%
               </span>
@@ -73,7 +75,7 @@ export function PreferencesPanel({
 
       <div className="prefs-section">
         <div className="row-between">
-          <span className="prefs-section-label">Daily Work Goal</span>
+          <span className="prefs-section-label">Daily focus goal</span>
           <span className="tabular prefs-goal-val">{goalHours}h / day</span>
         </div>
         <div className="prefs-goal-grid">
@@ -91,6 +93,7 @@ export function PreferencesPanel({
       </div>
 
       <div className="prefs-shortcuts">
+        <div className="prefs-section-label">Keyboard shortcuts</div>
         <div className="prefs-shortcut-item">
           <span className="kbd-group">
             <kbd>Ctrl</kbd>

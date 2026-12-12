@@ -38,7 +38,7 @@ export function SettingsModal({ initialTab, onClose }: SettingsModalProps) {
       <dialog
         open
         aria-label="Focused Settings"
-        className={`modal-card ${activeTab === 'account' ? 'modal-account-glow' : ''}`}
+        className="modal-card"
         onClick={e => e.stopPropagation()}
       >
         <div className="modal-topbar">

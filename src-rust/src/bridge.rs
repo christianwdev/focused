@@ -309,22 +309,21 @@ pub fn handle_ipc_message(raw: &str, ctx: &mut ShellContext<'_>) {
 
         domain_cmd => {
             // Serialize state before releasing MutexGuard so WebView2 COM calls never hold the lock.
-            let (response, state_json_opt) = {
+            let (outcome, state_json_opt) = {
                 let mut s = lock_state(ctx.state);
                 let outcome =
                     dispatch_domain_command(&mut s, domain_cmd, Utc::now(), &store::today_key());
-
-                execute_side_effects(&s, outcome.effects, ctx);
 
                 let pushed = if outcome.push_state {
                     serde_json::to_string(&*s).ok()
                 } else {
                     None
                 };
-                (outcome.response, pushed)
+                (outcome, pushed)
             };
 
-            resolve_ipc(ctx.caller_webview, envelope.id, &response);
+            execute_side_effects(outcome.effects, ctx);
+            resolve_ipc(ctx.caller_webview, envelope.id, &outcome.response);
             if let Some(json_str) = state_json_opt {
                 push_state_json_to_webview(ctx.webview, &json_str);
                 push_state_json_to_webview(ctx.drawer_webview, &json_str);
@@ -386,17 +385,16 @@ fn handle_hosts_sync(req_id: u64, mode: HostsSyncMode, ctx: &ShellContext<'_>) {
     });
 }
 
-fn execute_side_effects(state: &AppState, effects: Vec<SideEffect>, ctx: &mut ShellContext<'_>) {
+fn execute_side_effects(effects: Vec<SideEffect>, ctx: &mut ShellContext<'_>) {
     for effect in effects {
         match effect {
-            SideEffect::SaveState => store::save_state(state),
-            SideEffect::SyncTray => ctx.tray_ctrl.update(state),
+            SideEffect::SaveState => store::save_state(&lock_state(ctx.state)),
+            SideEffect::SyncTray => ctx.tray_ctrl.update(&lock_state(ctx.state)),
             SideEffect::TriggerGuardTick => {
                 let _ = ctx.proxy.send_event(UserEvent::GuardTick);
             }
             SideEffect::SetAlwaysOnTop(top) => {
-                ctx.window.set_always_on_top(top);
-                ctx.drawer_window.set_always_on_top(top);
+                win32::set_pinned(ctx.window, ctx.drawer_window, top);
             }
             SideEffect::SetOpacity(opacity) => {
                 win32::set_window_opacity(ctx.hwnd, opacity);
@@ -416,12 +414,16 @@ fn execute_side_effects(state: &AppState, effects: Vec<SideEffect>, ctx: &mut Sh
                 }
             }
             SideEffect::SetMiniExpanded(next_expanded) => {
+                let (mode, top) = {
+                    let s = lock_state(ctx.state);
+                    (s.settings.view_mode, s.settings.always_on_top)
+                };
                 let dir = ctx.geometry.apply_mini_expanded(
                     ctx.window,
                     ctx.hwnd,
                     ctx.drawer_hwnd,
-                    state.settings.view_mode,
-                    state.settings.always_on_top,
+                    mode,
+                    top,
                     next_expanded,
                     ctx.proxy,
                 );

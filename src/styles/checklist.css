@@ -449,7 +449,7 @@
 .task-meta {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px 8px;
   flex-wrap: wrap;
 }
 
@@ -519,4 +519,40 @@
 
 .star-btn-pinned {
   color: var(--amber);
+}
+
+.tag-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.project-filter-strip .chip,
+.pending-tag-pill,
+.project-tag-btn,
+.editor-prop-chip.has-val {
+  max-width: min(46%, 150px);
+  white-space: nowrap;
+}
+.project-filter-strip .chip,
+.command-submit,
+.focus-strip-goal {
+  flex-shrink: 0;
+}
+.picker-input,
+.command-input,
+.project-dot-label,
+.project-tag-btn,
+.mini-hero-sub,
+.focus-strip-meta {
+  min-width: 0;
+}
+.project-dot-label {
+  max-width: 100%;
+}
+.focus-strip-goal,
+.task-duration,
+.daily-pill {
+  white-space: nowrap;
 }

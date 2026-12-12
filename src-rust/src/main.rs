@@ -215,14 +215,13 @@ fn main() {
             }
 
             Event::UserEvent(UserEvent::TrayToggleTop) => {
-                let state_json = {
+                let (top, state_json) = {
                     let mut s = lock_state(&state);
                     s.settings.always_on_top = !s.settings.always_on_top;
-                    window.set_always_on_top(s.settings.always_on_top);
-                    drawer_window.set_always_on_top(s.settings.always_on_top);
                     store::save_state(&s);
-                    serde_json::to_string(&*s).ok()
+                    (s.settings.always_on_top, serde_json::to_string(&*s).ok())
                 };
+                win32::set_pinned(&window, &drawer_window, top);
                 if let Some(json_str) = state_json {
                     push_state_json_to_webview(&webview, &json_str);
                     push_state_json_to_webview(&drawer_webview, &json_str);

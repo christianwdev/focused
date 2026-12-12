@@ -900,3 +900,192 @@ fn sync_uses_the_snapshot_date_for_recurring_tasks_and_usage() {
         );
     }
 }
+
+#[test]
+fn switching_tasks_splits_sessions_without_double_counting() {
+    let now = fixed_time();
+    let today = "2026-06-15";
+    let mut s = default_state(now, today);
+    let a = s.tasks[0].id.clone();
+    let b = s.tasks[1].id.clone();
+    dispatch_domain_command(
+        &mut s,
+        IpcCommand::TimerStart(Default::default()),
+        now,
+        today,
+    );
+    for i in 1..=8 {
+        tick_timer(&mut s, now + Duration::seconds(i), today);
+    }
+    let switch_at = now + Duration::seconds(8);
+    dispatch_domain_command(
+        &mut s,
+        IpcCommand::TimerStart(StartTimerArgs {
+            task_id: Some(Some(b.clone())),
+            ..Default::default()
+        }),
+        switch_at,
+        today,
+    );
+    assert!(s.timer.running);
+    assert_eq!(s.timer.elapsed_seconds, 0);
+    assert_eq!(s.timer.session_started_at, Some(switch_at.to_rfc3339()));
+    assert_eq!(s.sessions[0].task_id.as_ref(), Some(&a));
+    assert_eq!(s.sessions[0].duration_seconds, 8);
+    for i in 9..=15 {
+        tick_timer(&mut s, now + Duration::seconds(i), today);
+    }
+    let end = now + Duration::seconds(15);
+    dispatch_domain_command(&mut s, IpcCommand::TimerPause, end, today);
+    let select = |id| {
+        IpcCommand::TimerConfig(TimerConfigPatch {
+            active_task_id: Some(id),
+            ..Default::default()
+        })
+    };
+    dispatch_domain_command(&mut s, select(Some(b.clone())), end, today);
+    assert_eq!(s.timer.elapsed_seconds, 7, "same task must resume");
+    dispatch_domain_command(&mut s, select(None), end, today);
+    assert!(!s.timer.running);
+    assert_eq!(s.timer.active_task_id, None);
+    assert_eq!(s.timer.elapsed_seconds, 0);
+    assert_eq!(s.sessions.len(), 2);
+    assert_eq!(s.sessions[0].task_id.as_ref(), Some(&b));
+    assert_eq!(s.sessions[0].duration_seconds, 7);
+    assert_eq!(s.tasks[0].today_seconds, 8);
+    assert_eq!(s.tasks[1].today_seconds, 7);
+    assert_eq!(s.daily_stats[today].worked_seconds, 15);
+    assert_eq!(s.daily_stats[today].sessions_count, 2);
+    tick_timer(&mut s, end + Duration::days(1), "2026-06-16");
+    assert_eq!(s.tasks[0].total_seconds, 8);
+    assert_eq!(s.tasks[1].total_seconds, 7);
+    assert!(s.tasks.iter().all(|t| t.today_seconds == 0));
+}
+
+#[test]
+fn finishing_or_deleting_a_task_never_transfers_elapsed_time() {
+    let now = fixed_time();
+    let today = "2026-06-15";
+    for delete in [false, true] {
+        let mut s = default_state(now, today);
+        let id = s.tasks[0].id.clone();
+        s.tasks[2].pinned = true;
+        let next = s.tasks[2].id.clone();
+        dispatch_domain_command(
+            &mut s,
+            IpcCommand::TimerStart(Default::default()),
+            now,
+            today,
+        );
+        for i in 1..=6 {
+            tick_timer(&mut s, now + Duration::seconds(i), today);
+        }
+        let command = if delete {
+            IpcCommand::TasksDelete(IdArg { id: id.clone() })
+        } else {
+            IpcCommand::TasksUpdate(UpdateTaskArgs {
+                id: id.clone(),
+                patch: TaskPatch {
+                    completed: Some(true),
+                    ..Default::default()
+                },
+            })
+        };
+        dispatch_domain_command(&mut s, command, now + Duration::seconds(6), today);
+        assert_eq!(s.sessions[0].task_id.as_ref(), Some(&id));
+        assert_eq!(s.timer.active_task_id.as_ref(), Some(&next));
+        assert!(!s.timer.running);
+        assert_eq!(s.timer.elapsed_seconds, 0);
+        // A late click in a second window cannot revive this task.
+        dispatch_domain_command(
+            &mut s,
+            IpcCommand::TimerStart(StartTimerArgs {
+                task_id: Some(Some(id)),
+                ..Default::default()
+            }),
+            now + Duration::seconds(7),
+            today,
+        );
+        assert!(!s.timer.running);
+        assert_eq!(s.timer.active_task_id, Some(next));
+    }
+}
+
+#[test]
+fn scheduled_tasks_reopen_only_after_crossing_a_selected_day() {
+    use focused::domain::state::ensure_today_rollover;
+    let now = fixed_time();
+    let friday = "2026-06-19";
+    let mut s = default_state(now, friday);
+    let id = s.tasks[0].id.clone();
+    let set_days = |mask| {
+        serde_json::from_value::<IpcEnvelope>(json!({
+            "id":1,"method":"tasks:update","args":{"id":id,"patch":{"repeatDays":mask}}
+        }))
+        .unwrap()
+        .command
+    };
+    dispatch_domain_command(&mut s, set_days(1), now, friday);
+    s.tasks[0].completed = true;
+    s.tasks[0].completed_at = Some(now.to_rfc3339());
+    s.tasks[0].notes = "Notes\n[x] First".into();
+    let mut saved: AppState = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
+    ensure_today_rollover(&mut saved, "2026-06-21");
+    assert!(saved.tasks[0].completed);
+    assert!(saved.tasks[0].notes.contains("[x]"));
+    // Closed all Monday. Tuesday's launch still catches Monday's reset.
+    normalize_loaded_state(&mut saved, now, "2026-06-23");
+    assert!(!saved.tasks[0].completed);
+    assert_eq!(saved.tasks[0].completed_at, None);
+    assert_eq!(saved.tasks[0].notes, "Notes\n[ ] First");
+    saved.tasks[0].completed = true;
+    assert!(!ensure_today_rollover(&mut saved, "2026-06-23"));
+    assert!(saved.tasks[0].completed);
+    ensure_today_rollover(&mut saved, "2027-01-01");
+    assert!(!saved.tasks[0].completed);
+
+    dispatch_domain_command(&mut s, set_days(127), now, friday);
+    assert!(s.tasks[0].daily);
+    assert!(serde_json::to_value(&s.tasks[0])
+        .unwrap()
+        .get("repeatDays")
+        .is_none());
+    dispatch_domain_command(&mut s, set_days(0), now, friday);
+    assert!(!s.tasks[0].daily);
+    ensure_today_rollover(&mut s, "2026-06-30");
+    assert!(s.tasks[0].completed);
+}
+
+#[test]
+fn sync_cannot_reassign_a_paused_session_to_another_task() {
+    let now = fixed_time();
+    let today = "2026-06-15";
+    let mut s = default_state(now, today);
+    let original = s.tasks[0].id.clone();
+    s.timer.elapsed_seconds = 20;
+    s.timer.session_started_at = Some(now.to_rfc3339());
+    s.tasks[0].total_seconds = 20;
+    s.tasks[0].today_seconds = 20;
+    let mut remote = s.clone();
+    remote.timer.active_task_id = Some(s.tasks[1].id.clone());
+    dispatch_domain_command(
+        &mut s,
+        IpcCommand::StateApplySync(ApplySyncedStateArgs {
+            state: remote.clone(),
+        }),
+        now,
+        today,
+    );
+    assert_eq!(s.timer.active_task_id.as_ref(), Some(&original));
+    assert_eq!(s.timer.elapsed_seconds, 20);
+    remote.tasks.remove(0);
+    dispatch_domain_command(
+        &mut s,
+        IpcCommand::StateApplySync(ApplySyncedStateArgs { state: remote }),
+        now,
+        today,
+    );
+    assert_eq!(s.timer.elapsed_seconds, 0);
+    assert_eq!(s.sessions[0].task_id.as_ref(), Some(&original));
+    assert_eq!(s.sessions[0].duration_seconds, 20);
+}

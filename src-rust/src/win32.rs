@@ -38,9 +38,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SetForegroundWindow,
     SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE,
-    HTCAPTION, HWND_TOP, HWND_TOPMOST, LWA_ALPHA, SWP_ASYNCWINDOWPOS, SWP_HIDEWINDOW,
-    SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE,
-    SW_MINIMIZE, SW_RESTORE, WM_NCLBUTTONDOWN, WS_EX_LAYERED,
+    HTCAPTION, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, LWA_ALPHA, SWP_ASYNCWINDOWPOS,
+    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    SWP_SHOWWINDOW, SW_HIDE, SW_MINIMIZE, SW_RESTORE, WM_NCLBUTTONDOWN, WS_EX_LAYERED,
 };
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -414,6 +414,31 @@ pub fn compute_top_left_safe_pos(hwnd: HWND, target_w: i32, target_h: i32) -> Op
         None
     } else {
         Some((clamped_x, clamped_y))
+    }
+}
+
+/// Tao reapplies cached visibility and extended styles on flag changes. The
+/// drawer is shown natively, so a full style update hides it and can also
+/// discard the opacity applied to WebView2. Only change the stacking order.
+pub fn set_pinned(window: &tao::window::Window, drawer: &tao::window::Window, pinned: bool) {
+    use tao::platform::windows::WindowExtWindows;
+    let order = if pinned { HWND_TOPMOST } else { HWND_NOTOPMOST };
+    for target in [window, drawer] {
+        // SAFETY: These borrowed windows own their HWNDs on this event-loop thread.
+        let ok = unsafe {
+            SetWindowPos(
+                target.hwnd() as HWND,
+                order,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+            )
+        };
+        if ok == 0 {
+            crate::store::log_error("set_pinned", &std::io::Error::last_os_error());
+        }
     }
 }
 

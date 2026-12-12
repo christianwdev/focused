@@ -1,46 +1,6 @@
 import type React from 'react';
 import { useState } from 'react';
-import { AlertCircle, ArrowRight, Cloud, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
-
-interface AuthModeHeaderProps {
-  authMode: 'login' | 'register';
-  onSelectMode: (mode: 'login' | 'register') => void;
-}
-
-function AuthModeHeader({ authMode, onSelectMode }: AuthModeHeaderProps) {
-  return (
-    <>
-      <div className="auth-hero">
-        <div className="auth-emblem">
-          <Cloud size={17} strokeWidth={2.1} />
-        </div>
-        <div className="auth-hero-title">
-          {authMode === 'login' ? 'Sign in to Focused' : 'Create your account'}
-        </div>
-        <div className="auth-hero-sub">
-          Sync your tasks, focus sessions &amp; guards across devices
-        </div>
-      </div>
-
-      <div className="segmented-pill">
-        <button
-          type="button"
-          className={`seg-opt ${authMode === 'login' ? 'active' : ''}`}
-          onClick={() => onSelectMode('login')}
-        >
-          Sign in
-        </button>
-        <button
-          type="button"
-          className={`seg-opt ${authMode === 'register' ? 'active' : ''}`}
-          onClick={() => onSelectMode('register')}
-        >
-          Create account
-        </button>
-      </div>
-    </>
-  );
-}
+import { AlertCircle, ArrowRight, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 
 interface AuthFormPanelProps {
   initialEmail: string;
@@ -88,21 +48,22 @@ export function AuthFormPanel({ initialEmail, serverUrl, syncError, onAuth }: Au
 
   return (
     <div className="auth-panel">
-      <AuthModeHeader
-        authMode={authMode}
-        onSelectMode={mode => {
-          setAuthMode(mode);
-          setFormError(null);
-        }}
-      />
+      <div className="auth-hero">
+        <h2 className="auth-hero-title">
+          {isRegister ? 'Create an account' : 'Sign in to Focused'}
+        </h2>
+        <p className="auth-hero-sub">Sync tasks, sessions and Guard rules across devices.</p>
+      </div>
 
       <form onSubmit={handleAuthSubmit} className="auth-form">
+        <label htmlFor="auth-email">Email</label>
         <div className="auth-field">
           <span className="auth-field-icon">
             <Mail size={13} />
           </span>
           <input
             className="auth-input"
+            id="auth-email"
             type="email"
             aria-label="Email address"
             autoComplete="email"
@@ -113,6 +74,9 @@ export function AuthFormPanel({ initialEmail, serverUrl, syncError, onAuth }: Au
           />
         </div>
 
+        <label htmlFor="auth-password">
+          Password {isRegister && <span className="muted">(at least 12 characters)</span>}
+        </label>
         <div className="auth-field">
           <span className="auth-field-icon">
             <Lock size={13} />
@@ -122,7 +86,9 @@ export function AuthFormPanel({ initialEmail, serverUrl, syncError, onAuth }: Au
             type={showPassword ? 'text' : 'password'}
             aria-label="Password"
             autoComplete={isRegister ? 'new-password' : 'current-password'}
-            placeholder={isRegister ? 'Password (min 12 characters)' : 'Password'}
+            id="auth-password"
+            minLength={isRegister ? 12 : undefined}
+            placeholder="Password"
             value={password}
             onChange={e => setPassword(e.target.value)}
             required
@@ -132,7 +98,6 @@ export function AuthFormPanel({ initialEmail, serverUrl, syncError, onAuth }: Au
             className="auth-eye-btn"
             aria-label={showPassword ? 'Hide password' : 'Show password'}
             onClick={() => setShowPassword(v => !v)}
-            tabIndex={-1}
             title={showPassword ? 'Hide password' : 'Show password'}
           >
             {showPassword ? <EyeOff size={13} /> : <Eye size={13} />}
@@ -140,7 +105,7 @@ export function AuthFormPanel({ initialEmail, serverUrl, syncError, onAuth }: Au
         </div>
 
         {displayError && (
-          <div className="auth-error-banner">
+          <div role="alert" className="auth-error-banner">
             <AlertCircle size={13} />
             <span>{displayError}</span>
           </div>
@@ -164,6 +129,20 @@ export function AuthFormPanel({ initialEmail, serverUrl, syncError, onAuth }: Au
           )}
         </button>
       </form>
+      <div className="auth-alternate">
+        {isRegister ? 'Already have an account?' : 'New to Focused?'}{' '}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setAuthMode(isRegister ? 'login' : 'register');
+            setShowPassword(false);
+            setFormError(null);
+          }}
+        >
+          {isRegister ? 'Sign in' : 'Create account'}
+        </button>
+      </div>
     </div>
   );
 }

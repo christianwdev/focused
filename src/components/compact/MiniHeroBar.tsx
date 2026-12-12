@@ -16,17 +16,17 @@ export function MiniHeroTaskInfo({
 }) {
   return (
     <div className="mini-hero-text">
-      <div className="mini-hero-title" title={activeTask?.title ?? 'All tasks done'}>
-        <span className="task-name-wrap">
-          {activeTask ? activeTask.title : 'All tasks complete'}
-        </span>
+      <div className="mini-hero-title" title={activeTask?.title ?? 'General focus'}>
+        <span className="task-name-wrap">{activeTask ? activeTask.title : 'General focus'}</span>
       </div>
 
       <div className="mini-hero-sub">
         {activeTask?.tag && (
           <span className="project-dot-label mini-tag-label">
             <span className="p-dot" style={{ background: getTagColor(activeTask.tag) }} />
-            {activeTask.tag}
+            <span className="tag-text" title={activeTask.tag}>
+              {activeTask.tag}
+            </span>
           </span>
         )}
 

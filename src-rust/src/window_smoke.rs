@@ -4,28 +4,44 @@ use focused::domain::state::{default_state, default_sync_config};
 use std::time::Duration;
 use tao::platform::run_return::EventLoopExtRunReturn;
 use tao::platform::windows::EventLoopBuilderExtWindows;
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GetWindowLongPtrW, ShowWindow, GWL_EXSTYLE, SW_RESTORE, WS_EX_LAYERED, WS_EX_TOPMOST,
+};
 
 /// Run after building the renderer with a desktop and WebView2 available.
-/// Serve in-memory data only, without acquiring the app mutex or running guard workers.
+/// Use temporary storage, without acquiring the app mutex or running guard workers.
 #[test]
 #[ignore = "requires a built renderer, WebView2 and interactive Windows desktop"]
-fn renderer_hides_both_windows() {
+fn desktop_workflows() {
     let mut event_loop = EventLoopBuilder::<UserEvent>::with_user_event()
         .with_any_thread(true)
         .build();
     let proxy = event_loop.create_proxy();
-    let initial = default_state(Utc::now(), &store::today_key());
+    let today = store::today_key();
+    let mut initial = default_state(Utc::now(), &today);
+    initial.tasks[0].tag = "Long project with spaces".into();
+    initial.tasks[0].notes = "[ ] Verify the layout".into();
+    initial.tasks[0].today_seconds = 90;
+    initial.tasks[0].total_seconds = 7200;
+    initial.daily_stats.get_mut(&today).unwrap().worked_seconds = 90;
+    let expected_focus = initial.tasks[2].id.clone();
     let (window, hwnd) =
-        build_main_window(&event_loop, initial.settings.view_mode, false, 1.0, false);
+        build_main_window(&event_loop, initial.settings.view_mode, true, 1.0, false);
     let state = Arc::new(Mutex::new(initial));
     let webview = build_webview(&window, proxy.clone());
-    let (drawer_window, drawer_hwnd) = build_mini_drawer_window(&window, &event_loop, false, 1.0);
+    let (drawer_window, drawer_hwnd) = build_mini_drawer_window(&window, &event_loop, true, 1.0);
     let drawer_webview = build_mini_drawer_webview(&drawer_window, proxy.clone());
     let mut tray_ctrl = TrayController::new();
     let mut geometry = WindowGeometry::new();
-    window.set_visible(true);
-    let deadline = Instant::now() + Duration::from_secs(15);
+    // A second instance restores the main HWND directly. Tao's visibility
+    // cache is still false when the user next clicks the pin.
+    // SAFETY: This is the test's own live main window.
+    unsafe {
+        ShowWindow(hwnd, SW_RESTORE);
+    }
+    let deadline = Instant::now() + Duration::from_secs(45);
     let mut hides = 0;
+    let mut pins = 0;
     event_loop.run_return(|event, _, flow| {
         *flow = ControlFlow::WaitUntil(deadline);
         if Instant::now() >= deadline {
@@ -40,27 +56,27 @@ fn renderer_hides_both_windows() {
         } else {
             &webview
         };
+        assert!(!raw.starts_with("smoke-error:"), "{raw}");
         let request: IpcEnvelope = serde_json::from_str(&raw).unwrap();
+        let pinning = matches!(request.command, IpcCommand::SettingsUpdate(_));
         let hiding = matches!(request.command, IpcCommand::WindowHideToTray);
-        let opening = matches!(request.command, IpcCommand::WindowSetMiniExpanded(_));
+        let focusing = matches!(request.command, IpcCommand::TimerStart(_));
         match request.command {
             IpcCommand::SyncGetConfig => {
                 resolve_ipc(caller_webview, request.id, &json!(default_sync_config()));
                 webview
-                    .evaluate_script(
-                        r#"
-                    const check = setInterval(() => {
-                        const button = document.querySelector('button[title^="Hide to"]');
-                        if (button) { clearInterval(check); button.click(); }
-                    }, 50);
-                "#,
-                    )
+                    .evaluate_script(include_str!("window_smoke.js"))
                     .unwrap();
                 return;
             }
             IpcCommand::StateGet
             | IpcCommand::WindowGetMiniPlacement
             | IpcCommand::WindowSetMiniExpanded(_)
+            | IpcCommand::TasksUpdate(_)
+            | IpcCommand::TasksReorderList(_)
+            | IpcCommand::TimerStart(_)
+            | IpcCommand::WindowSetViewMode(_)
+            | IpcCommand::SettingsUpdate(_)
             | IpcCommand::WindowHideToTray => {}
             other => panic!("unexpected smoke test command {other:?}"),
         }
@@ -79,13 +95,36 @@ fn renderer_hides_both_windows() {
             control_flow: flow,
         };
         handle_ipc_message(&raw, &mut ctx);
-        if opening {
-            assert!(drawer_window.is_visible());
-            webview
-                .evaluate_script(
-                    r#"document.querySelector('button[title="Hide to tray"]').click()"#,
-                )
-                .unwrap();
+        if pinning {
+            pins += 1;
+            assert!(window.is_visible());
+            assert_eq!(
+                drawer_window.is_visible(),
+                hides == 1,
+                "pin must preserve drawer visibility"
+            );
+            let top = pins % 2 == 0;
+            assert_eq!(lock_state(&state).settings.always_on_top, top);
+            for handle in [hwnd, drawer_hwnd] {
+                // SAFETY: Both handles belong to windows kept alive by this test.
+                let style = unsafe { GetWindowLongPtrW(handle, GWL_EXSTYLE) };
+                assert_eq!(style & WS_EX_TOPMOST as isize != 0, top);
+                assert_eq!(style & WS_EX_LAYERED as isize, 0);
+            }
+            if pins == 4 {
+                drawer_webview
+                    .evaluate_script(include_str!("window_smoke.js"))
+                    .unwrap();
+            }
+        }
+        if focusing {
+            assert!(from_drawer);
+            let s = lock_state(&state);
+            assert_eq!(s.tasks[0].repeat_days, 31);
+            assert!(s.tasks[0].pinned);
+            assert_eq!(s.tasks[1].id, expected_focus);
+            assert_eq!(s.timer.active_task_id.as_ref(), Some(&expected_focus));
+            assert!(s.timer.running);
         }
         if hiding {
             hides += 1;
@@ -96,26 +135,10 @@ fn renderer_hides_both_windows() {
                 return;
             }
             toggle_visibility(&window);
-            let pill = focused::domain::models::ViewMode::Pill;
-            geometry.apply_mode(&window, hwnd, drawer_hwnd, pill);
-            let snapshot = {
-                let mut s = lock_state(&state);
-                s.settings.view_mode = pill;
-                serde_json::to_string(&*s).unwrap()
-            };
-            push_state_json_to_webview(&webview, &snapshot);
-            webview
-                .evaluate_script(
-                    r#"
-                const openDrawer = setInterval(() => {
-                    const button = document.querySelector('button.mini-collapse-btn');
-                    if (button) { clearInterval(openDrawer); button.click(); }
-                }, 50);
-            "#,
-                )
-                .unwrap();
+            assert!(window.is_visible());
         }
     });
+    assert_eq!(pins, 4);
     assert_eq!(
         hides, 2,
         "expected hide requests from both full and compact views"

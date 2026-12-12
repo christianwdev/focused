@@ -7,7 +7,9 @@ export interface TaskItem {
   completedAt: string | null;
   pinned: boolean;
   daily?: boolean | undefined;
+  repeatDays?: number;
   totalSeconds: number;
+  todaySeconds?: number;
   createdAt: string;
   order: number;
 }
@@ -129,7 +131,7 @@ export interface SyncConfig {
 }
 
 export type TaskPatch = Partial<
-  Pick<TaskItem, 'title' | 'tag' | 'notes' | 'completed' | 'pinned' | 'daily'>
+  Pick<TaskItem, 'title' | 'tag' | 'notes' | 'completed' | 'pinned' | 'daily' | 'repeatDays'>
 >;
 
 export type TimerConfigPatch = Partial<

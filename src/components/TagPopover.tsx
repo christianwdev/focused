@@ -92,6 +92,7 @@ export function TagPopover({
           className="picker-input"
           aria-label="Search or create project tag"
           placeholder="Search or create tag..."
+          maxLength={24}
           value={query}
           onChange={e => {
             setQuery(e.target.value);
@@ -131,7 +132,9 @@ export function TagPopover({
               onClick={() => onSelect(opt.label)}
             >
               <span className="p-dot" style={{ background: getTagColor(opt.label) }} />
-              <span>{opt.isNew ? `Create "${opt.label}"` : opt.label}</span>
+              <span className="tag-text" title={opt.label}>
+                {opt.isNew ? `Create "${opt.label}"` : opt.label}
+              </span>
               {currentTag === opt.label && <Check size={11} className="picker-check-icon" />}
             </button>
           ))

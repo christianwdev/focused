@@ -174,6 +174,7 @@ pub fn tick_timer(state: &mut AppState, now: DateTime<Utc>, today: &str) -> Time
         if let Some(tid) = state.timer.active_task_id.clone() {
             if let Some(task) = state.tasks.iter_mut().find(|t| t.id == tid) {
                 task.total_seconds += 1;
+                task.today_seconds += 1;
             }
         }
 

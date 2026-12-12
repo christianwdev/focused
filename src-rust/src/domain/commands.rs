@@ -34,11 +34,11 @@ pub fn dispatch_domain_command(
 
         IpcCommand::TasksAdd(args) => handle_tasks_add(state, args, now),
         IpcCommand::TasksUpdate(args) => handle_tasks_update(state, args, now, today),
-        IpcCommand::TasksDelete(args) => handle_tasks_delete(state, args),
+        IpcCommand::TasksDelete(args) => handle_tasks_delete(state, args, now, today),
         IpcCommand::TasksReorder(args) => handle_tasks_reorder(state, args),
         IpcCommand::TasksReorderList(args) => handle_tasks_reorder_list(state, args),
 
-        IpcCommand::TimerStart(args) => handle_timer_start(state, args, now),
+        IpcCommand::TimerStart(args) => handle_timer_start(state, args, now, today),
         IpcCommand::TimerPause => {
             state.timer.running = false;
             DispatchResult::state_response(state, vec![SideEffect::SaveState, SideEffect::SyncTray])
@@ -53,7 +53,7 @@ pub fn dispatch_domain_command(
             state.timer.session_started_at = None;
             DispatchResult::state_response(state, vec![SideEffect::SaveState, SideEffect::SyncTray])
         }
-        IpcCommand::TimerConfig(patch) => handle_timer_config(state, patch),
+        IpcCommand::TimerConfig(patch) => handle_timer_config(state, patch, now, today),
 
         IpcCommand::GuardAdd(args) => handle_guard_add(state, args),
         IpcCommand::GuardUpdate(args) => handle_guard_update(state, args),
@@ -82,7 +82,7 @@ pub fn dispatch_domain_command(
         IpcCommand::WindowHideToTray => DispatchResult::effect_only(SideEffect::HideToTray),
         IpcCommand::AppOpenDataFolder => DispatchResult::effect_only(SideEffect::OpenDataFolder),
 
-        IpcCommand::StateApplySync(args) => handle_apply_sync(state, args, today),
+        IpcCommand::StateApplySync(args) => handle_apply_sync(state, args, now, today),
         IpcCommand::AppQuit(args) => handle_app_quit(state, args),
 
         // Shell-only commands (should be intercepted before domain dispatch).
@@ -132,13 +132,15 @@ fn handle_tasks_add(state: &mut AppState, args: AddTaskArgs, now: DateTime<Utc>)
                 completed_at: None,
                 pinned: args.pinned,
                 daily: args.daily,
+                repeat_days: 0,
                 total_seconds: 0,
+                today_seconds: 0,
                 created_at: now.to_rfc3339(),
                 order: min_order - 1,
             },
         );
 
-        if state.timer.active_task_id.is_none() {
+        if state.timer.active_task_id.is_none() && state.timer.session_started_at.is_none() {
             state.timer.active_task_id = Some(new_id);
         }
         effects.push(SideEffect::SaveState);
@@ -173,6 +175,12 @@ fn handle_tasks_update(
         }
         if let Some(daily) = args.patch.daily {
             task.daily = daily;
+            task.repeat_days = 0;
+        }
+        if let Some(days) = args.patch.repeat_days {
+            let days = days & 0x7f;
+            task.daily = days == 0x7f;
+            task.repeat_days = if task.daily { 0 } else { days };
         }
         if let Some(completed) = args.patch.completed {
             if completed != task.completed {
@@ -188,6 +196,12 @@ fn handle_tasks_update(
         }
     }
 
+    let completed_active = delta_done == 1 && state.timer.active_task_id.as_ref() == Some(&args.id);
+    if completed_active {
+        finalize_timer(state, now, today);
+        select_next_task(state);
+    }
+
     if delta_done != 0 {
         let stat = state
             .daily_stats
@@ -196,21 +210,41 @@ fn handle_tasks_update(
         stat.tasks_completed = (stat.tasks_completed as i64 + delta_done).max(0) as u64;
     }
 
-    DispatchResult::state_response(state, vec![SideEffect::SaveState])
+    task_change_response(state, completed_active)
 }
 
-fn handle_tasks_delete(state: &mut AppState, args: IdArg) -> DispatchResult {
-    state.tasks.retain(|t| t.id != args.id);
+fn select_next_task(state: &mut AppState) {
+    state.timer.active_task_id = state
+        .tasks
+        .iter()
+        .filter(|task| !task.completed)
+        .min_by_key(|task| (!task.pinned, task.order))
+        .map(|task| task.id.clone());
+}
 
-    if state.timer.active_task_id.as_deref() == Some(args.id.as_str()) {
-        state.timer.active_task_id = state
-            .tasks
-            .iter()
-            .find(|t| !t.completed)
-            .map(|t| t.id.clone());
+fn task_change_response(state: &AppState, changed_active: bool) -> DispatchResult {
+    let mut effects = vec![SideEffect::SaveState];
+    if changed_active {
+        effects.push(SideEffect::SyncTray);
     }
+    DispatchResult::state_response(state, effects)
+}
 
-    DispatchResult::state_response(state, vec![SideEffect::SaveState])
+fn handle_tasks_delete(
+    state: &mut AppState,
+    args: IdArg,
+    now: DateTime<Utc>,
+    today: &str,
+) -> DispatchResult {
+    let deleting_active = state.timer.active_task_id.as_ref() == Some(&args.id);
+    if deleting_active {
+        finalize_timer(state, now, today);
+    }
+    state.tasks.retain(|t| t.id != args.id);
+    if deleting_active {
+        select_next_task(state);
+    }
+    task_change_response(state, deleting_active)
 }
 
 fn handle_tasks_reorder(state: &mut AppState, args: ReorderTaskArgs) -> DispatchResult {
@@ -263,13 +297,35 @@ fn handle_tasks_reorder_list(state: &mut AppState, args: ReorderTasksListArgs) -
     DispatchResult::state_response(state, vec![SideEffect::SaveState])
 }
 
+/// Split a running or paused session before changing its owner. Ticks already
+/// credit the task and daily totals, so only the session log needs closing.
+fn switch_task(state: &mut AppState, next: Option<String>, now: DateTime<Utc>, today: &str) {
+    if state.timer.active_task_id == next {
+        return;
+    }
+    let running = state.timer.running;
+    finalize_timer(state, now, today);
+    state.timer.active_task_id = next;
+    if running {
+        state.timer.running = true;
+        state.timer.session_started_at = Some(now.to_rfc3339());
+    }
+}
+
 fn handle_timer_start(
     state: &mut AppState,
     args: StartTimerArgs,
     now: DateTime<Utc>,
+    today: &str,
 ) -> DispatchResult {
-    if let Some(tid_opt) = args.task_id {
-        state.timer.active_task_id = tid_opt.filter(|id| state.tasks.iter().any(|t| &t.id == id));
+    if let Some(next) = args.task_id {
+        if next
+            .as_ref()
+            .is_some_and(|id| !state.tasks.iter().any(|t| &t.id == id && !t.completed))
+        {
+            return DispatchResult::state_response(state, vec![]);
+        }
+        switch_task(state, next, now, today);
     }
     if let Some(mode) = args.mode {
         state.timer.mode = mode;
@@ -294,12 +350,22 @@ fn handle_timer_start(
     )
 }
 
-fn handle_timer_config(state: &mut AppState, patch: TimerConfigPatch) -> DispatchResult {
+fn handle_timer_config(
+    state: &mut AppState,
+    patch: TimerConfigPatch,
+    now: DateTime<Utc>,
+    today: &str,
+) -> DispatchResult {
+    if let Some(next) = patch.active_task_id {
+        if next
+            .as_ref()
+            .is_none_or(|id| state.tasks.iter().any(|t| &t.id == id && !t.completed))
+        {
+            switch_task(state, next, now, today);
+        }
+    }
     if let Some(mode) = patch.mode {
         state.timer.mode = mode;
-    }
-    if let Some(tid_opt) = patch.active_task_id {
-        state.timer.active_task_id = tid_opt.filter(|id| state.tasks.iter().any(|t| &t.id == id));
     }
     if let Some(target) = patch.target_seconds {
         if target >= 60 {
@@ -587,6 +653,7 @@ fn handle_settings_update(state: &mut AppState, patch: SettingsPatch) -> Dispatc
 fn handle_apply_sync(
     state: &mut AppState,
     args: ApplySyncedStateArgs,
+    now: DateTime<Utc>,
     today: &str,
 ) -> DispatchResult {
     // Reset yesterday's recurring tasks and app usage against the snapshot's
@@ -595,10 +662,22 @@ fn handle_apply_sync(
     ensure_today_rollover(&mut remote, today);
     ensure_today_rollover(state, today);
     let strict = is_strict_lock(state);
-    state.tasks = remote.tasks;
+    let lost_task = state
+        .timer
+        .active_task_id
+        .as_ref()
+        .is_some_and(|id| !remote.tasks.iter().any(|t| &t.id == id && !t.completed));
+    let has_session = state.timer.running || state.timer.elapsed_seconds > 0;
     state.sessions = remote.sessions;
     state.sessions.truncate(MAX_SESSIONS);
     state.daily_stats = remote.daily_stats;
+    // Close a local session with its original task title before the remote
+    // snapshot removes that task. Never transfer its elapsed time.
+    if has_session && lost_task {
+        finalize_timer(state, now, today);
+        state.timer.active_task_id = None;
+    }
+    state.tasks = remote.tasks;
     if !strict {
         state.guarded_apps = remote.guarded_apps;
         sanitize_guarded_apps(&mut state.guarded_apps);
@@ -612,7 +691,7 @@ fn handle_apply_sync(
         .daily_goal_minutes
         .clamp(MIN_DAILY_GOAL_MINUTES, MAX_DAILY_GOAL_MINUTES);
 
-    if !state.timer.running {
+    if !has_session {
         state.timer.active_task_id = remote
             .timer
             .active_task_id
@@ -621,10 +700,6 @@ fn handle_apply_sync(
         state.timer.target_seconds = remote.timer.target_seconds.max(60);
         if !strict || remote.timer.auto_lock_guard {
             state.timer.auto_lock_guard = remote.timer.auto_lock_guard;
-        }
-    } else if let Some(ref active_id) = state.timer.active_task_id {
-        if !state.tasks.iter().any(|t| &t.id == active_id) {
-            state.timer.active_task_id = None;
         }
     }
 

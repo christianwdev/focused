@@ -10,9 +10,17 @@ import {
 import { formatDurationLabel, looksLikeWebsite } from './guardInput';
 import { resolveGuardQuery } from './guardPresets';
 import { extractInlineHashTag, getTagColor, parseTrailingHash } from './tags';
-import { compareOpenTasks, getModeClass } from './tasks';
+import { compareOpenTasks, getModeClass, repeatLabel } from './tasks';
 
 describe('format utilities', () => {
+  it('labels repeat days in Monday-first order and recognizes preset schedules', () => {
+    expect(repeatLabel(0)).toBe('');
+    expect(repeatLabel(31)).toBe('Weekdays');
+    expect(repeatLabel(96)).toBe('Weekends');
+    expect(repeatLabel(127)).toBe('Daily');
+    expect(repeatLabel(1 | 4 | 64)).toBe('Mon, Wed, Sun');
+  });
+
   it('formats clocks accurately across minutes and hours', () => {
     expect(formatClock(-10)).toBe('00:00');
     expect(formatClock(0)).toBe('00:00');

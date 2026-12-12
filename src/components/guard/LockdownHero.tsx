@@ -123,6 +123,7 @@ export function LockdownHero({
         <button
           type="button"
           className="guard-lockdown-summary"
+          aria-expanded={configOpen}
           onClick={() => setConfigOpen(v => !v)}
           title="Configure lockdown duration & strict mode"
         >
@@ -142,16 +143,17 @@ export function LockdownHero({
 
         <button
           type="button"
-          className={`btn btn-sm ${totalEnabled > 0 ? 'btn-danger' : 'btn-danger-soft'} guard-lock-cta`}
-          onClick={onStartLockdown}
+          className="btn btn-sm guard-lock-cta"
+          aria-expanded={configOpen}
+          onClick={() => setConfigOpen(v => !v)}
         >
-          <ShieldAlert size={12} />
-          Lock {formatDurationLabel(lockDuration)}
+          {configOpen ? 'Close' : 'Set up'}
         </button>
       </div>
 
       {configOpen && (
         <div className="guard-lockdown-drawer">
+          <p className="muted">Block all enabled rules, even when the timer is off.</p>
           <div className="guard-preset-grid">
             {LOCKDOWN_PRESETS.map(p => (
               <button
@@ -173,11 +175,23 @@ export function LockdownHero({
             </div>
             <button
               type="button"
+              aria-pressed={strictMode}
               aria-label="Toggle Strict Mode"
               className={`toggle danger ${strictMode ? 'on' : ''}`}
               onClick={onToggleStrict}
             />
           </div>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={!totalEnabled}
+            onClick={onStartLockdown}
+          >
+            <ShieldAlert size={13} />
+            {totalEnabled
+              ? 'Start lockdown for ' + formatDurationLabel(lockDuration)
+              : 'Enable a rule to start'}
+          </button>
         </div>
       )}
     </div>

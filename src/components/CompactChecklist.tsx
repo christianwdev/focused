@@ -26,8 +26,8 @@ export function CompactChecklist() {
   const edits = usePendingEdits();
   const cardRef = useRef<HTMLDivElement | null>(null);
 
-  const activeTask = openTasks.find(t => t.id === state.timer.activeTaskId) ?? openTasks[0] ?? null;
-  const upNextTasks = activeTask ? openTasks.filter(t => t.id !== activeTask.id) : [];
+  const activeTask = openTasks.find(t => t.id === state.timer.activeTaskId) ?? null;
+  const upNextTasks = openTasks.filter(t => t.id !== activeTask?.id);
 
   const effectiveOpen = miniDrawerOpen && upNextTasks.length > 0;
 

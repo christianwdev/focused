@@ -70,7 +70,7 @@ export function FocusStrip({
         >
           <div className="focus-strip-title-row">
             <span className="focus-strip-title">
-              {activeTask ? activeTask.title : 'All tasks done'}
+              {activeTask ? activeTask.title : 'General focus'}
             </span>
             <ChevronDown size={12} className={`focus-strip-caret ${menuOpen ? 'open' : ''}`} />
           </div>
@@ -78,7 +78,9 @@ export function FocusStrip({
             {activeTask?.tag && (
               <span className="project-dot-label focus-strip-tag">
                 <span className="p-dot" style={{ background: getTagColor(activeTask.tag) }} />
-                {activeTask.tag}
+                <span className="tag-text" title={activeTask.tag}>
+                  {activeTask.tag}
+                </span>
               </span>
             )}
             <span className="tabular focus-strip-goal">

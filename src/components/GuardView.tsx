@@ -12,7 +12,6 @@ export function GuardView() {
   const [lockDuration, setLockDuration] = useState(state.lockdown.durationMinutes || 60);
   const [strictMode, setStrictMode] = useState(state.lockdown.strictMode);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [bulkBusy, setBulkBusy] = useState(false);
   const [overrideOpen, setOverrideOpen] = useState(false);
 
   useEffect(() => {
@@ -21,6 +20,81 @@ export function GuardView() {
     return () => clearInterval(id);
   }, []);
 
+  const enabledSitesCount = state.guardedSites.filter(s => s.enabled).length;
+  const enabledAppsCount = state.guardedApps.filter(a => a.enabled).length;
+
+  const totalEnabled = enabledSitesCount + enabledAppsCount;
+
+  const handleStartLockdown = async () => {
+    if (totalEnabled === 0) {
+      showError('Enable at least one rule below before starting Hard Lockdown.');
+
+      return;
+    }
+
+    await actions.startLockdown(lockDuration, strictMode);
+  };
+
+  return (
+    <>
+      {!state.lockdown.active && (
+        <div className="guard-status row-between">
+          <div>
+            <strong>
+              {state.timer.running && state.timer.autoLockGuard
+                ? 'Focus guard is on'
+                : 'Guard during focus'}
+            </strong>
+            <p>
+              Close selected apps and minimize browser windows on selected sites while the timer
+              runs.
+            </p>
+          </div>
+          <button
+            className={state.timer.autoLockGuard ? 'toggle on' : 'toggle'}
+            type="button"
+            aria-label="Guard during focus"
+            aria-pressed={state.timer.autoLockGuard}
+            onClick={() => actions.setTimerConfig({ autoLockGuard: !state.timer.autoLockGuard })}
+          />
+        </div>
+      )}
+      <LockdownHero
+        lockdown={state.lockdown}
+        nowMs={nowMs}
+        totalEnabled={totalEnabled}
+        lockDuration={lockDuration}
+        strictMode={strictMode}
+        onChangeDuration={setLockDuration}
+        onToggleStrict={() => setStrictMode(v => !v)}
+        onStartLockdown={handleStartLockdown}
+        onStopLockdown={() => actions.stopLockdown(false)}
+        onOpenOverride={() => setOverrideOpen(true)}
+      />
+
+      <GuardRules totalEnabled={totalEnabled} />
+      <HostsFooterStrip
+        hasSites={state.guardedSites.length > 0}
+        enabledSitesCount={enabledSitesCount}
+        hostsSynced={state.settings.hostsBlockingSynced}
+        recentBlocks={state.recentBlocks}
+        onSyncHosts={actions.syncHostsBlock}
+      />
+
+      {overrideOpen && (
+        <EmergencyOverrideModal
+          onClose={() => setOverrideOpen(false)}
+          onConfirmOverride={() => actions.stopLockdown(true)}
+        />
+      )}
+    </>
+  );
+}
+
+function GuardRules({ totalEnabled }: { totalEnabled: number }) {
+  const { state, actions, showError } = useFocused();
+  const [filter, setFilter] = useState<'All' | 'Apps' | 'Sites'>('All');
+  const [bulkBusy, setBulkBusy] = useState(false);
   const strictActive = state.lockdown.active && state.lockdown.strictMode;
   const existingProcesses = new Set(state.guardedApps.map(a => a.processName.toLowerCase()));
 
@@ -28,10 +102,19 @@ export function GuardView() {
     state.guardedSites.flatMap(s => s.domains.map(d => d.toLowerCase())),
   );
 
-  const enabledSitesCount = state.guardedSites.filter(s => s.enabled).length;
-  const enabledAppsCount = state.guardedApps.filter(a => a.enabled).length;
   const totalRules = state.guardedSites.length + state.guardedApps.length;
-  const totalEnabled = enabledSitesCount + enabledAppsCount;
+
+  const counts = {
+    All: totalRules,
+    Apps: state.guardedApps.length,
+    Sites: state.guardedSites.length,
+  };
+
+  const showApps = filter !== 'Sites';
+  const showSites = filter !== 'Apps';
+
+  const visibleCount =
+    (showApps ? state.guardedApps.length : 0) + (showSites ? state.guardedSites.length : 0);
 
   const handleBulkAll = async (enable: boolean) => {
     setBulkBusy(true);
@@ -51,44 +134,32 @@ export function GuardView() {
     }
   };
 
-  const handleStartLockdown = async () => {
-    if (totalEnabled === 0) {
-      showError('Enable at least one rule below before starting Hard Lockdown.');
-
-      return;
-    }
-
-    await actions.startLockdown(lockDuration, strictMode);
-  };
-
   return (
     <>
-      <LockdownHero
-        lockdown={state.lockdown}
-        nowMs={nowMs}
-        totalEnabled={totalEnabled}
-        lockDuration={lockDuration}
-        strictMode={strictMode}
-        onChangeDuration={setLockDuration}
-        onToggleStrict={() => setStrictMode(v => !v)}
-        onStartLockdown={handleStartLockdown}
-        onStopLockdown={() => actions.stopLockdown(false)}
-        onOpenOverride={() => setOverrideOpen(true)}
-      />
-
       <GuardAddBar
         existingProcesses={existingProcesses}
         existingDomains={existingDomains}
         onError={showError}
         onGetRunningApps={actions.getRunningApps}
-        onAddApp={actions.addGuardedApp}
-        onAddSite={actions.addGuardedSite}
-      />
+        onAddApp={async payload => {
+          const added = await actions.addGuardedApp(payload);
 
+          if (added) setFilter('Apps');
+
+          return added;
+        }}
+        onAddSite={async payload => {
+          const added = await actions.addGuardedSite(payload);
+
+          if (added) setFilter('Sites');
+
+          return added;
+        }}
+      />
       {totalRules > 0 && (
         <div className="guard-list-header">
           <span>
-            Blocked distractions · {totalEnabled} of {totalRules} active
+            {totalEnabled} of {totalRules} rules enabled
           </span>
           {!strictActive && (
             <button
@@ -102,51 +173,52 @@ export function GuardView() {
           )}
         </div>
       )}
-
+      {totalRules > 0 && (
+        <div className="segmented-pill guard-filters">
+          {(['All', 'Apps', 'Sites'] as const).map(kind => (
+            <button
+              type="button"
+              key={kind}
+              className={filter === kind ? 'seg-opt active' : 'seg-opt'}
+              aria-pressed={filter === kind}
+              onClick={() => setFilter(kind)}
+            >
+              {kind} {counts[kind]}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="surface-group">
-        {totalRules === 0 ? (
+        {visibleCount === 0 ? (
           <div className="empty-state">
-            No websites or apps guarded yet. Type a site or pick an open app above.
+            No matching rules. Enter a site or choose an open app above.
           </div>
         ) : (
           <>
-            {state.guardedSites.map(site => (
-              <GuardedSiteRow
-                key={site.id}
-                site={site}
-                strictActive={strictActive}
-                onUpdate={patch => actions.updateGuardedSite(site.id, patch)}
-                onDelete={() => actions.deleteGuardedSite(site.id)}
-              />
-            ))}
+            {showSites &&
+              state.guardedSites.map(site => (
+                <GuardedSiteRow
+                  key={site.id}
+                  site={site}
+                  strictActive={strictActive}
+                  onUpdate={patch => actions.updateGuardedSite(site.id, patch)}
+                  onDelete={() => actions.deleteGuardedSite(site.id)}
+                />
+              ))}
 
-            {state.guardedApps.map(appItem => (
-              <GuardedAppRow
-                key={appItem.id}
-                app={appItem}
-                strictActive={strictActive}
-                onUpdate={patch => actions.updateGuardedApp(appItem.id, patch)}
-                onDelete={() => actions.deleteGuardedApp(appItem.id)}
-              />
-            ))}
+            {showApps &&
+              state.guardedApps.map(appItem => (
+                <GuardedAppRow
+                  key={appItem.id}
+                  app={appItem}
+                  strictActive={strictActive}
+                  onUpdate={patch => actions.updateGuardedApp(appItem.id, patch)}
+                  onDelete={() => actions.deleteGuardedApp(appItem.id)}
+                />
+              ))}
           </>
         )}
       </div>
-
-      <HostsFooterStrip
-        hasSites={state.guardedSites.length > 0}
-        enabledSitesCount={enabledSitesCount}
-        hostsSynced={state.settings.hostsBlockingSynced}
-        recentBlocks={state.recentBlocks}
-        onSyncHosts={actions.syncHostsBlock}
-      />
-
-      {overrideOpen && (
-        <EmergencyOverrideModal
-          onClose={() => setOverrideOpen(false)}
-          onConfirmOverride={() => actions.stopLockdown(true)}
-        />
-      )}
     </>
   );
 }

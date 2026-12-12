@@ -55,7 +55,9 @@ function TagFilterStrip({ tags, selectedTag, onSelect }: TagFilterStripProps) {
           onClick={() => onSelect(selectedTag === tag ? 'all' : tag)}
         >
           <span className="p-dot" style={{ background: getTagColor(tag) }} />
-          {tag}
+          <span className="tag-text" title={tag}>
+            {tag}
+          </span>
         </button>
       ))}
     </div>

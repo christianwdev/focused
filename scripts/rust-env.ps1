@@ -11,6 +11,14 @@ function Use-FocusedRustEnv {
     return
   }
 
+  # Rust can discover Visual Studio without a Developer PowerShell. Avoid
+  # silently switching a working MSVC installation to the GNU linker.
+  $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+  if ((Test-Path $vswhere) -and ((rustc -vV) -match 'host: .*windows-msvc')) {
+    $msvc = & $vswhere -all -products '*' -prerelease -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\link.exe'
+    if ($msvc) { return }
+  }
+
   $gnuToolchain = Join-Path $env:USERPROFILE '.rustup\toolchains\stable-x86_64-pc-windows-gnu'
   if (-not (Test-Path $gnuToolchain)) {
     return

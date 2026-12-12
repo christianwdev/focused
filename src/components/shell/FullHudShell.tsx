@@ -65,8 +65,7 @@ function computeHudMetrics(state: AppState, openTasks: TaskItem[]) {
     (todayWorked / Math.max(60, state.settings.dailyGoalMinutes * 60)) * 100,
   );
 
-  const activeTask =
-    state.tasks.find(t => t.id === state.timer.activeTaskId) ?? openTasks[0] ?? null;
+  const activeTask = openTasks.find(t => t.id === state.timer.activeTaskId) ?? null;
 
   const ribbonClock =
     state.timer.mode === 'focus'

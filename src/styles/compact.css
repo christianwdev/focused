@@ -457,6 +457,7 @@
 }
 
 .mini-queue-row {
+  position: relative;
   padding: 6px 11px;
   display: flex;
   align-items: center;
@@ -559,4 +560,54 @@
 
 .morph-check-wrap {
   margin-top: 0;
+}
+
+/* Keep the original title width at rest and the same row height on reveal. */
+.mini-queue-actions {
+  position: absolute;
+  right: 11px;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+  margin-block: -4px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mini-queue-row:is(:hover, :focus-within, [data-dragging='true']) .mini-queue-actions {
+  position: static;
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.12s ease;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .mini-queue-actions {
+    position: static;
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.mini-grip {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  cursor: grab;
+  touch-action: none;
+  color: var(--text-secondary);
+}
+
+.mini-grip:hover {
+  color: var(--text);
+}
+
+.mini-queue-row[data-dragging='true'] {
+  background: var(--mint-soft);
+  outline: 1px solid var(--mint-border);
+  outline-offset: -1px;
+  opacity: 1;
+  cursor: grabbing;
 }

@@ -1,10 +1,13 @@
-import type { TaskItem } from '../../../shared/types';
+import { GripVertical, Play } from 'lucide-react';
+import { usePointerDrag } from '../../hooks/usePointerDrag';
+import type { TaskItem, TaskPatch } from '../../../shared/types';
 import { getTagColor } from '../../utils/tags';
 import { CompletionCheck } from '../CompletionCheck';
 
 interface MiniQueueDrawerProps {
   tasks: TaskItem[];
-  open: boolean;
+  onUpdateTask: (id: string, patch: TaskPatch) => Promise<void>;
+  onReorderList: (ids: string[]) => Promise<void>;
   completingIds: Record<string, boolean>;
   onFocusTask: (taskId: string) => Promise<void>;
   onCompleteTask: (task: TaskItem) => void;
@@ -12,24 +15,38 @@ interface MiniQueueDrawerProps {
 
 export function MiniQueueDrawer({
   tasks,
-  open,
+  onUpdateTask,
+  onReorderList,
   completingIds,
   onFocusTask,
   onCompleteTask,
 }: MiniQueueDrawerProps) {
+  const { drag, displayedActiveTasks, rowRefs, startPointerDrag } = usePointerDrag({
+    activeTasks: tasks,
+    completingIds,
+    editingTaskId: null,
+    onUpdateTask,
+    onReorderList,
+  });
+
   if (tasks.length === 0) return null;
 
   return (
-    <div className={`mini-drawer-wrap ${open ? 'open' : ''}`}>
+    <div className="mini-drawer-wrap open">
       <div className="mini-drawer-inner">
         <div className="mini-drawer">
-          {tasks.map((task, idx) => {
+          {displayedActiveTasks.map((task, idx) => {
             const isCompleting = completingIds[task.id] ?? false;
             const tierClass = idx < 2 ? `fade-tier-${String(idx)}` : 'fade-tier-2';
 
             return (
               <div
                 key={task.id}
+                ref={el => {
+                  rowRefs.current[task.id] = el;
+                }}
+                data-dragging={drag?.active && drag.task.id === task.id}
+                onPointerDown={e => startPointerDrag(e, task, idx)}
                 className={`mini-queue-row ${tierClass} ${isCompleting ? 'completing' : ''}`}
               >
                 <CompletionCheck
@@ -47,10 +64,27 @@ export function MiniQueueDrawer({
                   type="button"
                   className="mini-queue-title"
                   onClick={() => onFocusTask(task.id)}
-                  title="Click to focus this task"
+                  title={task.title}
+                  disabled={isCompleting}
                 >
                   <span className="task-name-wrap">{task.title}</span>
                 </button>
+                <div className="mini-queue-actions">
+                  <span className="mini-grip" title="Drag to reorder">
+                    <GripVertical size={13} />
+                  </span>
+                  <button
+                    type="button"
+                    className="row-focus-pill mini-focus-btn"
+                    title="Focus task"
+                    aria-label={'Focus ' + task.title}
+                    disabled={isCompleting}
+                    onClick={() => onFocusTask(task.id)}
+                  >
+                    <Play size={10} className="icon-play-nudge" />
+                    Focus
+                  </button>
+                </div>
               </div>
             );
           })}

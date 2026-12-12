@@ -113,7 +113,9 @@ export function QuickAddTaskBar({
           {effectivePendingTag && (
             <span className="pending-tag-pill">
               <span className="p-dot" style={{ background: getTagColor(effectivePendingTag) }} />
-              {effectivePendingTag}
+              <span className="tag-text" title={effectivePendingTag}>
+                {effectivePendingTag}
+              </span>
               {pendingTag && (
                 <button
                   type="button"
@@ -154,7 +156,9 @@ export function QuickAddTaskBar({
               }}
             >
               <span className="p-dot" style={{ background: getTagColor(opt.label) }} />
-              <span>{opt.isNew ? `Create #${opt.label}` : `#${opt.label}`}</span>
+              <span className="tag-text" title={opt.label}>
+                {opt.isNew ? `Create #${opt.label}` : `#${opt.label}`}
+              </span>
             </button>
           ))}
         </div>

@@ -1,105 +1,104 @@
-/* ==================== FOCUS RING & METRIC STRIP ==================== */
 .focus-hero {
-  background: var(--surface);
+  background: linear-gradient(150deg, rgba(45, 212, 160, 0.045), transparent 54%), var(--surface);
   border: 1px solid var(--border);
-  box-shadow: var(--inner-light);
-  border-radius: 15px;
-  padding: 16px 14px 14px;
+  border-radius: var(--radius-lg);
+  padding: 14px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 13px;
+  flex-direction: column;
+  gap: 10px;
 }
-
 .focus-hero.running {
   border-color: var(--mint-border);
 }
-
-.segmented-pill {
-  display: inline-grid;
-  grid-template-columns: 1fr 1fr;
-  padding: 2px;
-  border-radius: 9px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  gap: 2px;
-}
-
-.seg-opt {
-  height: 26px;
-  padding: 0 12px;
-  border-radius: 7px;
+.focus-owner {
+  width: 100%;
   font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  transition: all 0.14s ease;
-}
-
-.seg-opt:hover {
   color: var(--text-secondary);
+  flex-wrap: wrap;
 }
-
-.seg-opt.active {
-  background: var(--surface-2);
-  color: var(--text);
-  box-shadow: var(--inner-light);
-}
-
-.ring-box {
-  position: relative;
-  width: 164px;
-  height: 164px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.ring-halo {
-  position: absolute;
-  inset: 14px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(45, 212, 160, 0.18), transparent 68%);
-  pointer-events: none;
-  animation: ringHalo 2.6s ease-in-out infinite;
-}
-
-.ring-svg {
-  transform: rotate(-90deg);
-  width: 164px;
-  height: 164px;
-}
-
-.ring-inner {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-}
-
-.ring-time {
-  font-size: 34px;
-  font-weight: 650;
-  letter-spacing: -0.03em;
-  line-height: 1;
-}
-
-.ring-time.running {
+.focus-owner .tabular {
+  font-size: 11px;
   color: var(--mint);
 }
-
-.ring-caption {
-  font-size: 11px;
-  color: var(--text-muted);
+.focus-time {
+  font-size: clamp(36px, 11vw, 50px);
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+}
+.running .focus-time {
+  color: var(--mint);
+}
+.focus-progress {
+  height: 3px;
+  width: 100%;
+  border-radius: 4px;
+  background: var(--surface-active);
+  overflow: hidden;
+}
+.focus-progress span,
+.task-time-bar {
+  display: block;
+  height: 100%;
+  background: var(--mint);
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+.focus-hero .segmented-pill {
+  width: 100%;
+}
+.focus-hero .seg-opt:disabled,
+.focus-preset-row button:disabled {
+  cursor: default;
 }
 
-/* Unified 4-metric bar with hairline dividers (much cleaner than 4 boxes) */
+.focus-preset-row .chip {
+  flex: 1;
+  justify-content: center;
+}
+.focus-autolock-row {
+  padding: 3px 0;
+}
+.focus-select-full {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.breakdown-head {
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+.breakdown-head .seg-opt {
+  height: 23px;
+  font-size: 11px;
+  padding: 0 6px;
+}
+.breakdown-row {
+  width: 100%;
+  text-align: left;
+}
+.breakdown-row:enabled:hover,
+.breakdown-more:hover {
+  background: var(--surface-hover);
+}
+.breakdown-row:disabled {
+  cursor: default;
+}
+.breakdown-row svg {
+  flex-shrink: 0;
+}
+.breakdown-more {
+  padding: 9px;
+  width: 100%;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.task-time-bar {
+  height: 3px;
+  margin-top: 5px;
+  opacity: 0.65;
+}
+
 .metrics-strip {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -134,13 +133,8 @@
   color: var(--text-muted);
 }
 
-.ring-progress-circle {
-  transition:
-    stroke-dashoffset 0.35s ease,
-    stroke 0.2s ease;
-}
-
 .focus-preset-row {
+  width: 100%;
   display: flex;
   gap: 5px;
 }
@@ -207,6 +201,7 @@
 }
 
 .tracked-task-title {
+  flex: 1;
   font-size: 12.5px;
   white-space: nowrap;
   overflow: hidden;

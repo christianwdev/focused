@@ -1,4 +1,5 @@
-import { Flame } from 'lucide-react';
+import { useState } from 'react';
+import { Flame, Target } from 'lucide-react';
 import type { AppState } from '../../../shared/types';
 import {
   buildLast7Days,
@@ -66,9 +67,10 @@ function WeekWorkChart({ days, goalMinutes }: { days: DayWorkPoint[]; goalMinute
 
 interface FocusStatsSectionProps {
   state: AppState;
+  onSelect: (id: string) => Promise<void>;
 }
 
-export function FocusStatsSection({ state }: FocusStatsSectionProps) {
+export function FocusStatsSection({ state, onSelect }: FocusStatsSectionProps) {
   const todayKey = getTodayKey();
 
   const today = state.dailyStats[todayKey] ?? {
@@ -81,10 +83,17 @@ export function FocusStatsSection({ state }: FocusStatsSectionProps) {
 
   const streak = computeStreak(state.dailyStats);
 
+  const [period, setPeriod] = useState<'Today' | 'All time'>('Today');
+  const [expanded, setExpanded] = useState(false);
+
+  const seconds = (task: AppState['tasks'][number]) =>
+    period === 'Today' ? (task.todaySeconds ?? 0) : task.totalSeconds;
+
   const trackedTasks = state.tasks
-    .filter(t => t.totalSeconds > 0)
-    .toSorted((a, b) => b.totalSeconds - a.totalSeconds)
-    .slice(0, 6);
+    .filter(task => seconds(task) > 0)
+    .toSorted((a, b) => seconds(b) - seconds(a));
+
+  const peak = trackedTasks[0] ? seconds(trackedTasks[0]) : 1;
 
   const last7Days = buildLast7Days(state.dailyStats);
 
@@ -116,25 +125,57 @@ export function FocusStatsSection({ state }: FocusStatsSectionProps) {
         </div>
       </div>
 
-      <WeekWorkChart days={last7Days} goalMinutes={state.settings.dailyGoalMinutes} />
-
-      {trackedTasks.length > 0 && (
-        <>
-          <div className="section-label">
-            <span>Time by task</span>
-          </div>
-          <div className="surface-group">
-            {trackedTasks.map(t => (
-              <div key={t.id} className="list-line">
-                <span className="tracked-task-title">{t.title}</span>
-                <span className="tabular tracked-task-time">
-                  {formatDurationCompact(t.totalSeconds)}
-                </span>
-              </div>
+      <section className="surface-group task-breakdown">
+        <div className="row-between breakdown-head">
+          <strong>Time by task</strong>
+          <div className="segmented-pill">
+            {(['Today', 'All time'] as const).map(value => (
+              <button
+                type="button"
+                key={value}
+                className={period === value ? 'seg-opt active' : 'seg-opt'}
+                aria-pressed={period === value}
+                onClick={() => setPeriod(value)}
+              >
+                {value}
+              </button>
             ))}
           </div>
-        </>
-      )}
+        </div>
+        {trackedTasks.length === 0 && (
+          <div className="empty-state session-empty">
+            Choose a task and start the timer to see time here.
+          </div>
+        )}
+        {trackedTasks.slice(0, expanded ? undefined : 5).map(task => (
+          <button
+            type="button"
+            className="list-line breakdown-row"
+            key={task.id}
+            disabled={task.completed}
+            title={task.completed ? task.title : 'Select ' + task.title}
+            onClick={() => onSelect(task.id)}
+          >
+            {task.id === state.timer.activeTaskId && <Target size={13} color="var(--mint)" />}
+            <span className="tracked-task-title">
+              {task.title}
+              <span
+                className="task-time-bar"
+                style={{ width: String((seconds(task) / peak) * 100) + '%' }}
+              />
+            </span>
+            <span className="tabular tracked-task-time">
+              {formatDurationCompact(seconds(task))}
+            </span>
+          </button>
+        ))}
+        {trackedTasks.length > 5 && (
+          <button className="breakdown-more" type="button" onClick={() => setExpanded(v => !v)}>
+            {expanded ? 'Show fewer' : 'Show all tasks'}
+          </button>
+        )}
+      </section>
+      <WeekWorkChart days={last7Days} goalMinutes={state.settings.dailyGoalMinutes} />
 
       <div className="section-label">
         <span>Recent sessions</span>

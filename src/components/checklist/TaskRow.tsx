@@ -12,6 +12,7 @@ import {
 import type { TaskItem } from '../../../shared/types';
 import { useFocused } from '../../context/FocusedContext';
 import { formatDurationCompact } from '../../utils/format';
+import { repeatLabel, repeatMask } from '../../utils/tasks';
 import { getTagColor } from '../../utils/tags';
 import {
   getSubstepKeys,
@@ -67,6 +68,8 @@ function TaskMetaRow({
   onOpenTagPicker,
   onToggleSubstepsCollapsed,
 }: TaskMetaRowProps) {
+  const repeat = repeatLabel(repeatMask(task));
+
   return (
     <div className="task-meta">
       {task.pinned && !task.completed && (
@@ -75,10 +78,10 @@ function TaskMetaRow({
         </span>
       )}
 
-      {task.daily && (
-        <span className="daily-pill" title="Repeats daily at midnight">
+      {repeat && (
+        <span className="daily-pill" title={repeat}>
           <Repeat size={9} />
-          daily
+          {repeat.length > 9 ? 'Custom' : repeat}
         </span>
       )}
 
@@ -90,7 +93,9 @@ function TaskMetaRow({
           title="Change or remove project tag"
         >
           <span className="p-dot" style={{ background: getTagColor(task.tag) }} />
-          {task.tag}
+          <span className="tag-text" title={task.tag}>
+            {task.tag}
+          </span>
         </button>
       )}
 

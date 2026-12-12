@@ -15,6 +15,15 @@ pub fn now_iso() -> String {
     Utc::now().to_rfc3339()
 }
 
+#[cfg(test)]
+pub fn data_file_path() -> PathBuf {
+    thread_local! {
+        static DATA: tempfile::TempDir = tempfile::tempdir().expect("isolated test storage");
+    }
+    DATA.with(|dir| dir.path().join("lockin-data.json"))
+}
+
+#[cfg(not(test))]
 pub fn data_file_path() -> PathBuf {
     let base = std::env::var("APPDATA")
         .map(PathBuf::from)

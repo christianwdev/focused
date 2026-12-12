@@ -129,6 +129,7 @@ describe('syncClient fingerprinting', () => {
     if (!firstTask || !firstApp || !today) throw new Error('fixture missing entries');
 
     firstTask.totalSeconds += 1;
+    firstTask.todaySeconds = 1;
     today.workedSeconds += 1;
     firstApp.usedSecondsToday += 2;
     firstApp.isRunningNow = false;

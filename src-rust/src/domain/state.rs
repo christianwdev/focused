@@ -5,7 +5,7 @@ use crate::domain::models::{
     MAX_RECENT_BLOCKS, MAX_SESSIONS,
 };
 use crate::domain::validation::is_protected;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
@@ -29,7 +29,9 @@ pub fn default_tasks(now_iso: &str) -> Vec<TaskItem> {
             completed_at: None,
             pinned: *pinned,
             daily: false,
+            repeat_days: 0,
             total_seconds: 0,
+            today_seconds: 0,
             created_at: now_iso.to_string(),
             order: i as i64,
         })
@@ -263,8 +265,20 @@ pub fn normalize_loaded_state(state: &mut AppState, now: DateTime<Utc>, today: &
     state.sessions.truncate(MAX_SESSIONS);
     state.recent_blocks.truncate(MAX_RECENT_BLOCKS);
 
+    expire_lockdown_if_elapsed(state, now);
+    ensure_today_rollover(state, today);
     if let Some(ref active_id) = state.timer.active_task_id {
-        if !state.tasks.iter().any(|t| &t.id == active_id) {
+        if !state
+            .tasks
+            .iter()
+            .any(|t| &t.id == active_id && !t.completed)
+        {
+            // Old versions could leave a completed task selected on exit.
+            // Detach dangling IDs before checking invariants in finalize_timer.
+            if !state.tasks.iter().any(|t| &t.id == active_id) {
+                state.timer.active_task_id = None;
+            }
+            crate::domain::guard::finalize_timer(state, now, today);
             state.timer.active_task_id = state
                 .tasks
                 .iter()
@@ -273,8 +287,6 @@ pub fn normalize_loaded_state(state: &mut AppState, now: DateTime<Utc>, today: &
         }
     }
 
-    expire_lockdown_if_elapsed(state, now);
-    ensure_today_rollover(state, today);
     debug_assert_invariants(state);
 }
 
@@ -335,7 +347,18 @@ pub fn reset_daily_task_notes(notes: &str) -> String {
         .join("\n")
 }
 
-/// Rolls over daily app usage counters and recurring daily tasks when the calendar date changes.
+/// Include missed reset days while closed. One week covers every possible schedule.
+fn crossed_weekdays(previous: &str, today: &str) -> u8 {
+    let (Ok(previous), Ok(today)) = (previous.parse::<NaiveDate>(), today.parse::<NaiveDate>())
+    else {
+        return 0;
+    };
+    let days = (today - previous).num_days().clamp(0, 7) as u32;
+    let first = previous.weekday().num_days_from_monday();
+    (1..=days).fold(0, |mask, offset| mask | (1 << ((first + offset) % 7)))
+}
+
+/// Reset daily usage and reopen recurring tasks on their scheduled local dates.
 pub fn ensure_today_rollover(state: &mut AppState, today: &str) -> bool {
     let mut changed = false;
     if !state.daily_stats.contains_key(today) {
@@ -345,12 +368,14 @@ pub fn ensure_today_rollover(state: &mut AppState, today: &str) -> bool {
         changed = true;
     }
     if state.last_active_date != today {
+        let crossed = crossed_weekdays(&state.last_active_date, today);
         state.last_active_date = today.to_string();
         for app in &mut state.guarded_apps {
             app.used_seconds_today = 0;
         }
         for task in &mut state.tasks {
-            if task.daily {
+            task.today_seconds = 0;
+            if task.daily || task.repeat_days & crossed != 0 {
                 task.completed = false;
                 task.completed_at = None;
                 task.notes = reset_daily_task_notes(&task.notes);

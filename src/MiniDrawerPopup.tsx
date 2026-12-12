@@ -77,8 +77,7 @@ export function MiniDrawerPopup() {
   if (!state) return null;
 
   const openTasks = state.tasks.filter(t => !t.completed).toSorted(compareOpenTasks);
-  const activeTask = openTasks.find(t => t.id === state.timer.activeTaskId) ?? openTasks[0] ?? null;
-  const upNextTasks = activeTask ? openTasks.filter(t => t.id !== activeTask.id) : [];
+  const upNextTasks = openTasks.filter(t => t.id !== state.timer.activeTaskId);
 
   const handleFocusTask = async (taskId: string) => {
     const next = await getFocusedApi().startTimer({ taskId });
@@ -122,7 +121,16 @@ export function MiniDrawerPopup() {
       >
         <MiniQueueDrawer
           tasks={upNextTasks}
-          open={upNextTasks.length > 0}
+          onUpdateTask={async (id, patch) => setState(await getFocusedApi().updateTask(id, patch))}
+          onReorderList={async ids => {
+            // Keep the pill task in its existing slot in the full checklist.
+            const ordered = [...ids];
+            const active = openTasks.findIndex(t => t.id === state.timer.activeTaskId);
+
+            if (active >= 0 && state.timer.activeTaskId)
+              ordered.splice(active, 0, state.timer.activeTaskId);
+            setState(await getFocusedApi().reorderTasksList(ordered));
+          }}
           completingIds={completingIds}
           onFocusTask={handleFocusTask}
           onCompleteTask={handleCheck}

@@ -141,7 +141,7 @@ export function GuardAddBar({
           <input
             className="guard-add-input"
             aria-label="Website domain or app executable to block"
-            placeholder="Block a site or app (x.com, discord.exe)..."
+            placeholder="Website or app name"
             value={query}
             onChange={e => setQuery(e.target.value)}
           />

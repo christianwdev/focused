@@ -131,7 +131,7 @@ export function usePointerDrag({
       dragRef.current = null;
       setDrag(null);
 
-      if (!cur || !cur.active) return;
+      if (!cur?.active || !activeTasks.some(task => task.id === cur.task.id)) return;
 
       suppressClickUntilRef.current = Date.now() + CLICK_SUPPRESS_MS;
 
@@ -157,11 +157,13 @@ export function usePointerDrag({
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', cancelDrag);
+    window.addEventListener('blur', cancelDrag);
 
     return () => {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', cancelDrag);
+      window.removeEventListener('blur', cancelDrag);
     };
   }, [isDragging, activeTasks, onReorderList, onUpdateTask, cancelDrag]);
 
@@ -180,6 +182,11 @@ export function usePointerDrag({
     const rowEl = rowRefs.current[task.id];
 
     if (!rowEl) return;
+
+    if (e.nativeEvent.isTrusted) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+
     const rect = rowEl.getBoundingClientRect();
 
     const initial: FloatingDragState = {

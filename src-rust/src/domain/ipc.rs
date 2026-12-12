@@ -127,6 +127,7 @@ pub struct TaskPatch {
     pub notes: Option<String>,
     pub pinned: Option<bool>,
     pub daily: Option<bool>,
+    pub repeat_days: Option<u8>,
     pub completed: Option<bool>,
 }
 

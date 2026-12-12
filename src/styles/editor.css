@@ -36,9 +36,7 @@
 }
 
 .inline-substeps-tree {
-  margin-left: 8px;
-  padding-left: 16px;
-  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  margin-left: 34px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -61,6 +59,11 @@
 
 .inline-substep-item:hover {
   background: rgba(255, 255, 255, 0.045);
+}
+
+.inline-substep-text,
+.substep-text {
+  overflow-wrap: anywhere;
 }
 
 .inline-substep-text {
@@ -200,6 +203,7 @@
   flex-shrink: 0;
 }
 
+.task-row-item:focus-within .task-focus-actions,
 .task-row-item:hover .task-focus-actions,
 .task-focus-actions.always-visible {
   opacity: 1;
@@ -685,4 +689,35 @@
 
 .picker-check-icon {
   margin-left: auto;
+}
+
+.repeat-schedule {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+.repeat-presets,
+.repeat-days {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+}
+.repeat-days {
+  grid-template-columns: repeat(7, 1fr);
+}
+.repeat-schedule button {
+  color: var(--text-secondary);
+  font-size: 11px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.repeat-schedule button:hover {
+  color: var(--text);
+}
+.repeat-schedule button[aria-pressed='true'] {
+  color: var(--mint);
+  background: var(--mint-soft);
 }

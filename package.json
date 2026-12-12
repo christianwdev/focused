@@ -1,6 +1,6 @@
 {
   "name": "focused",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "packageManager": "bun@1.4.5",
@@ -17,7 +17,7 @@
     "check:ts": "bun run lint && bun run format:check && bun run typecheck && bun run knip && bun run test",
     "check:rust": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/rust-check.ps1",
     "check": "bun run lint && bun run format:check && bun run typecheck && bun run knip",
-    "check:all": "bun run check:ts && bun run check:rust",
+    "check:all": "bun run check:ts && bun run build:renderer && bun run check:rust",
     "build:renderer": "vite build",
     "build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1",
     "deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Deploy"
