@@ -556,3 +556,7 @@
 .daily-pill {
   white-space: nowrap;
 }
+
+.task-row-item {
+  cursor: pointer;
+}
