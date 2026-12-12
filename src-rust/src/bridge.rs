@@ -126,7 +126,7 @@ const INIT_SCRIPT: &str = r#"
     },
     minimizeToTray: () => call('window:hide-to-tray'),
     quitApp: (force) => call('app:quit', { force: Boolean(force) }),
-    downloadUpdate: () => call('app:download-update'),
+    installUpdate: (version) => call('app:install-update', { version }),
     openDataFolder: () => call('app:open-data-folder'),
     setEditingTask: (id) => call('agent-api:editing', {id}),
     controlAgentApi: (action) => call('agent-api:control', action),
@@ -220,6 +220,7 @@ pub fn resolve_ipc(webview: &WebView, id: u64, payload: &Value) {
 }
 
 pub struct ShellContext<'a> {
+    pub updating: &'a mut bool,
     pub agent_api: &'a mut crate::agent_api::AgentApi,
     pub state: &'a Arc<Mutex<AppState>>,
     pub window: &'a Window,
@@ -266,12 +267,26 @@ pub fn handle_ipc_message(raw: &str, ctx: &mut ShellContext<'_>) {
             resolve_ipc(ctx.caller_webview, envelope.id, &val);
         }
 
-        IpcCommand::DownloadUpdate => {
-            // Only open this repository's release installer in the default browser.
-            let started = std::process::Command::new("explorer.exe")
-                .arg("https://github.com/christianwdev/focused/releases/latest/download/FocusedSetup.exe")
-                .spawn().is_ok();
-            resolve_ipc(ctx.caller_webview, envelope.id, &json!(started));
+        IpcCommand::InstallUpdate(args) => {
+            let result = if !std::ptr::eq(ctx.caller_webview, ctx.webview) {
+                Err("Open Settings in the main window to update.")
+            } else if *ctx.updating {
+                Err("An update is already in progress.")
+            } else {
+                crate::updater::start(
+                    args.version,
+                    envelope.id,
+                    ctx.proxy.clone(),
+                    &lock_state(ctx.state),
+                    ctx.agent_api,
+                )
+            };
+            match result {
+                Ok(()) => *ctx.updating = true,
+                Err(error) => {
+                    resolve_ipc(ctx.caller_webview, envelope.id, &json!({"error": error}))
+                }
+            }
         }
         IpcCommand::WindowMaximize(args) => {
             if let Some(maximized) = args.maximized {

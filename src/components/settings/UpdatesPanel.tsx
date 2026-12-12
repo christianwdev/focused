@@ -9,7 +9,7 @@ import {
 } from '../../utils/releases';
 
 export function UpdatesPanel() {
-  const { actions } = useFocused();
+  const { actions, state } = useFocused();
   const [busy, setBusy] = useState(false);
   const [release, setRelease] = useState<string | null>(null);
   const [message, setMessage] = useState('');
@@ -20,40 +20,58 @@ export function UpdatesPanel() {
 
     try {
       if (release) {
-        const opened = await actions.downloadUpdate();
-
         setMessage(
-          opened
-            ? 'Quit Focused from the tray, then run FocusedSetup.exe.'
-            : 'Could not open the download.',
+          'Downloading and verifying ' + release + '. Focused will restart automatically.',
         );
+
+        const result = await actions.installUpdate(release);
+        setMessage(result.error);
+        setRelease(null);
       } else {
         const next = await checkRelease();
         setRelease(next);
-        setMessage(next ? 'New release available.' : 'You’re up to date.');
+
+        setMessage(
+          next ? next + ' is ready. Focused will save your work and reopen.' : 'You’re up to date.',
+        );
       }
     } catch {
-      setMessage('Could not check for an update. Try again later.');
+      setMessage(
+        release
+          ? 'Could not start the update. Try again.'
+          : 'Could not check for updates. Try again later.',
+      );
     } finally {
       setBusy(false);
     }
   }
 
-  const label = release ? 'Download ' + release : 'Check now';
+  const label = release ? 'Update & restart' : 'Check now';
+  const progress = release ? 'Updating…' : 'Checking…';
+
+  let blocked = '';
+
+  if (state.lockdown.active) blocked = 'Wait for Lockdown to end before updating.';
+  else if (state.timer.running) blocked = 'Pause your timer before updating.';
 
   return (
     <div className="prefs-section">
       <div className="prefs-section-label">Updates</div>
       <div className="surface-group">
-        <div className="prefs-row">
+        <div className="prefs-row update-row">
           <div>
             <div className="prefs-row-title">Focused {currentVersion}</div>
             <div className="prefs-row-sub" role="status">
-              {message || 'Check GitHub for a newer release.'}
+              {(release && !busy && blocked) || message || 'Check for a newer version of Focused.'}
             </div>
           </div>
-          <button className="btn btn-sm" type="button" disabled={busy} onClick={handleUpdate}>
-            {busy ? 'Checking…' : label}
+          <button
+            className="btn btn-sm"
+            type="button"
+            disabled={busy || Boolean(release && blocked)}
+            onClick={handleUpdate}
+          >
+            {busy ? progress : label}
           </button>
         </div>
         {reportingAvailable && (

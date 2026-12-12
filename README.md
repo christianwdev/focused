@@ -8,7 +8,9 @@ Lightweight native Windows desktop app for always-on-top task checklists, focus 
 
 Open **FocusedSetup.exe** and choose **Install**. Setup installs the app for your Windows account and adds it to the Start menu. Leave **Launch Focused** checked to open it right away. If Microsoft Edge WebView2 is missing, setup needs an internet connection to install it.
 
-To update, quit Focused from the system tray after your session and run the same installer. Your tasks and settings stay in place.
+Starting with 2.3.2, choose **Settings → Preferences → Updates → Check now**, then **Update & restart**. Focused downloads the installer, saves your work, installs silently and reopens. Windows stays running.
+
+**Upgrading from 2.3.1 or earlier?** Use the installer above once. Quit Focused from the system tray and run the downloaded file. Your tasks and settings stay in place.
 
 ## Features
 
@@ -78,7 +80,9 @@ Requests are limited to 32 KiB. Project names allow 64 characters, titles 240, t
 
 ## Updates and optional install counts
 
-**Settings → Preferences → Updates** checks the latest stable GitHub release on demand and opens the installer download in your browser. The release notes include the installer's SHA-256 checksum. Setup waits for you to quit Focused so it won't interrupt a session.
+Checking for updates is manual. **Update & restart** uses Windows PowerShell in the background to fetch the exact stable release from this repository. The helper checks the installer size, GitHub SHA-256 digest and Windows file version. It waits for Focused to save successfully and exit before running setup. If verification fails, the app stays open.
+
+Finish editing tasks, pause your timer, wait for Lockdown to end and turn off any active local task API session before updating. These conditions are checked again after the download. If Windows restricts PowerShell, download and run the installer manually.
 
 Install reporting is absent unless the release build has a configured HTTPS endpoint. To host it separately, run `bun install-counter/server.ts` behind an HTTPS reverse proxy with rate limiting and request logging disabled. The service listens on loopback port 47901 by default. Set the GitHub Actions variable `FOCUSED_INSTALL_REPORT_URL` to the public HTTPS URL ending in `/installs` before building a release. Use `VITE_INSTALL_REPORT_URL` for a local build.
 

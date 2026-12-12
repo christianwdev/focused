@@ -89,6 +89,11 @@ jobs:
         shell: pwsh
         run: ./scripts/test-windows-ui.ps1 -Visible
 
+      - name: Test automatic update and restart in isolation
+        timeout-minutes: 3
+        shell: powershell
+        run: ./scripts/test-update.ps1
+
       - name: Build Windows release binary
         working-directory: src-rust
         run: cargo build --release
