@@ -36,6 +36,14 @@ Each task includes `id`, `title`, `tag`, `notes`, `completed`, `completedAt`, `p
 
 Invalid filters return `400`, missing or invalid credentials return `401`, and disallowed hosts or browser requests return `403`. Unknown paths or task IDs return `404`. Unsupported methods return `405`. Retry after a short delay if Focused is busy and returns `503`.
 
+## Updates and optional install counts
+
+**Settings → Preferences → Updates** checks the latest stable GitHub release on demand. A newer release with a published `FocusedSetup.exe` offers a browser download. Quit Focused when convenient, then run the per-user installer. It checks the app mutex and leaves user data alone. Windows CI compiles the Inno Setup installer. Tagged releases publish both executables and their SHA-256 checksums.
+
+Install reporting is absent unless the release build has a configured HTTPS endpoint. To host it separately, run `bun install-counter/server.ts` behind an HTTPS reverse proxy with rate limiting and request logging disabled. The service listens on loopback port 47901 by default. Set the GitHub Actions variable `FOCUSED_INSTALL_REPORT_URL` to the public HTTPS URL ending in `/installs` before building a release. Use `VITE_INSTALL_REPORT_URL` for a local build.
+
+Users can opt in under Updates. The client reports a random WebView profile ID and the app version once per installed version. Failed sends retry on launch. The counter stores a hash of the ID and the latest reported version in `installs.sqlite` (override with `INSTALL_DB`). Run `bun install-counter/server.ts --counts` on the host for counts by version. These estimate opted-in installations. Clearing profile data or opting out and back in generates a new ID. Opting out clears local reporting state and stops future sends. Prior counts remain.
+
 ## Architecture & Verification
 
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for the module diagram, Windows rendering notes, and design invariants.

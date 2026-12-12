@@ -250,6 +250,7 @@ export interface FocusedAPI {
   onMiniDrawerState: (cb: (payload: MiniDrawerSyncPayload) => void) => () => void;
   minimizeToTray: () => Promise<void>;
   quitApp: (force?: boolean) => Promise<{ ok: boolean; error?: string }>;
+  downloadUpdate: () => Promise<boolean>;
   openDataFolder: () => Promise<void>;
   controlAgentApi: (action: AgentApiAction) => Promise<AgentApiStatus>;
 
