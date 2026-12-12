@@ -3,6 +3,15 @@ import * as fc from 'fast-check';
 import { getSubstepKeys, parseTaskNotes, serializeTaskNotes, type SubStep } from './taskNotes';
 
 describe('taskNotes', () => {
+  it('preserves fenced examples when extracting real steps', () => {
+    const body = '~~~md\n[x] example\n~~~';
+
+    expect(parseTaskNotes(body + '\n[ ] action')).toEqual({
+      body,
+      steps: [{ text: 'action', done: false }],
+    });
+  });
+
   it('parses mixed notes body and markdown checkboxes with CRLF and dashes', () => {
     const raw =
       'Context line\r\n[ ] First step\r\n- [x] Done step\r\n  - [X] Uppercase done\r\nTrailing note';
