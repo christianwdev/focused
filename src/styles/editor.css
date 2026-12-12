@@ -196,6 +196,7 @@
   align-items: center;
   gap: 3px;
   opacity: 0;
+  pointer-events: none;
   transform: translateX(4px);
   transition:
     opacity 0.15s ease,
@@ -203,9 +204,10 @@
   flex-shrink: 0;
 }
 
-.task-row-item:focus-within .task-focus-actions,
+.task-row-item:has(:focus-visible) .task-focus-actions,
 .task-row-item:hover .task-focus-actions,
 .task-focus-actions.always-visible {
+  pointer-events: auto;
   opacity: 1;
   transform: translateX(0);
 }
@@ -735,4 +737,12 @@
   outline: 1px solid var(--mint);
   border-radius: 4px;
   padding: 3px 5px;
+}
+
+@media (hover: none) {
+  .task-focus-actions {
+    pointer-events: auto;
+    opacity: 1;
+    transform: none;
+  }
 }
