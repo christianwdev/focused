@@ -36,7 +36,7 @@
 }
 
 .inline-substeps-tree {
-  margin-left: 34px;
+  margin-left: 28px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -131,7 +131,7 @@
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
-  padding-left: 26px;
+  min-width: 0;
 }
 
 .editor-prop-chip {
