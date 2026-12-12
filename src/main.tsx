@@ -1,5 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { ActionMenus } from './components/ActionMenu';
 import { App } from './App';
 import { MiniDrawerPopup } from './MiniDrawerPopup';
 import './styles/index.css';
@@ -43,7 +44,9 @@ const isMiniDrawerPopup = new URLSearchParams(window.location.search).get('view'
 if (rootEl) {
   ReactDOM.createRoot(rootEl).render(
     <React.StrictMode>
-      <ErrorBoundary>{isMiniDrawerPopup ? <MiniDrawerPopup /> : <App />}</ErrorBoundary>
+      <ErrorBoundary>
+        <ActionMenus>{isMiniDrawerPopup ? <MiniDrawerPopup /> : <App />}</ActionMenus>
+      </ErrorBoundary>
     </React.StrictMode>,
   );
 }

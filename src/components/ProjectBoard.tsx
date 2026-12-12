@@ -1,3 +1,4 @@
+import { useProjectMenu } from './WorkspaceActions';
 import { useEffect, useState } from 'react';
 import { ChevronRight, ArrowLeft } from 'lucide-react';
 import type { Project, TaskItem } from '../../shared/types';
@@ -81,6 +82,7 @@ interface WorkspaceProps {
 
 export function ProjectBoard({ settingsOpen, page, setPage, checklist }: WorkspaceProps) {
   const { state, actions } = useFocused();
+  const menu = useProjectMenu();
   const [editing, setEditing] = useState<string | null>(null);
   const project = state.projects.find(p => p.id === state.selectedProjectId);
   const task = state.tasks.find(t => t.id === editing);
@@ -112,7 +114,7 @@ export function ProjectBoard({ settingsOpen, page, setPage, checklist }: Workspa
         <LibraryTabs page={page} onOpen={setPage} />
         {!checklist && <ChevronRight size={16} />}
         {onBoard ? (
-          <h1>{project.name}</h1>
+          <h1 onContextMenu={e => menu(e, project)}>{project.name}</h1>
         ) : (
           <button type="button" className="current-board" onClick={() => setPage('board')}>
             {checklist ? (

@@ -115,18 +115,21 @@ fn handle_state_get(state: &mut AppState, today: &str) -> DispatchResult {
     }
 }
 
+fn project_name(state: &AppState, name: &str, except: Option<&str>) -> Option<String> {
+    let name: String = name.trim().chars().take(64).collect();
+    let duplicate = state
+        .projects
+        .iter()
+        .any(|p| Some(p.id.as_str()) != except && p.name.to_lowercase() == name.to_lowercase());
+    (!name.is_empty() && !duplicate).then_some(name)
+}
+
 fn handle_project(state: &mut AppState, edit: crate::domain::ipc::ProjectEdit) -> DispatchResult {
     use crate::domain::ipc::ProjectEdit;
     let previous = state.selected_project_id.clone();
     match edit {
         ProjectEdit::Create { name } => {
-            let name: String = name.trim().chars().take(64).collect();
-            if !name.is_empty()
-                && !state
-                    .projects
-                    .iter()
-                    .any(|p| p.name.eq_ignore_ascii_case(&name))
-            {
+            if let Some(name) = project_name(state, &name, None) {
                 let id = Uuid::new_v4().to_string();
                 state.projects.push(crate::domain::models::Project {
                     id: id.clone(),
@@ -134,6 +137,29 @@ fn handle_project(state: &mut AppState, edit: crate::domain::ipc::ProjectEdit) -
                     lists: vec![],
                 });
                 state.selected_project_id = id;
+            }
+        }
+        ProjectEdit::Rename { id, name } => {
+            if let Some(name) = project_name(state, &name, Some(&id)) {
+                if let Some(project) = state
+                    .projects
+                    .iter_mut()
+                    .find(|p| !p.id.is_empty() && p.id == id)
+                {
+                    project.name = name;
+                }
+            }
+        }
+        ProjectEdit::Delete { id } => {
+            if !id.is_empty() && state.projects.iter().any(|p| p.id == id) {
+                state.projects.retain(|p| p.id != id);
+                // The empty project ID is Inbox. Keep the task IDs, tags and timer history.
+                for task in state.tasks.iter_mut().filter(|t| t.project_id == id) {
+                    task.project_id.clear();
+                }
+                if state.selected_project_id == id {
+                    state.selected_project_id.clear();
+                }
             }
         }
         ProjectEdit::Select { id } => {

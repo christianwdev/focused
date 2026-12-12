@@ -161,10 +161,6 @@ export function FocusStrip({
 
       {menuOpen && (
         <div id="focus-options" className="focus-switcher-popover">
-          <div className="ac-hint">
-            <span>Switch active task</span>
-            <span>{openTasks.length} open</span>
-          </div>
           <button
             type="button"
             aria-pressed={!activeTask}
@@ -176,7 +172,7 @@ export function FocusStrip({
               return onSelectTask(null);
             }}
           >
-            <span className="p-dot" />
+            <span className="p-dot general-dot" />
             <span className="focus-switcher-title">General focus</span>
             {!activeTask && <Check size={11} />}
           </button>

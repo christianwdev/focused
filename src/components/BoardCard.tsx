@@ -1,3 +1,4 @@
+import { useTaskMenu } from './WorkspaceActions';
 import { useState } from 'react';
 import {
   Check,
@@ -135,6 +136,7 @@ export function BoardCard({
   onEdit: () => void;
 }) {
   const { actions } = useFocused();
+  const menu = useTaskMenu();
   const { body, steps } = parseTaskNotes(task.notes);
   const done = steps.filter(s => s.done).length;
 
@@ -143,6 +145,7 @@ export function BoardCard({
       className="board-card"
       data-completed={task.completed}
       data-card={task.id}
+      onContextMenu={e => menu(e, task, onEdit)}
       data-rank={Number(task.completed) * 2 + Number(!task.pinned)}
     >
       <CardControls task={task} lists={lists} />

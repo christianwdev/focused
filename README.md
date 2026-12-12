@@ -16,6 +16,8 @@ In the checklist, click **Inbox** or the current project name in the Tasks tab t
 
 Use **+** beside the filters to add a list and select it for new tasks. When there are more than three lists, open the **+N** menu to see every list or choose **New list**. The filter chips match the board columns, including **Unsorted**. Maximize or widen the window to see the board. Drag by a card’s title or grip to move it between columns or reorder it within a priority group. You can also open the colored tag to change lists.
 
+Right-click a project or use **…** on its card to rename or delete it. Deleting a project moves its tasks to **Inbox**, keeping tags, notes and tracked time. Empty lists are removed. Inbox is permanent. Right-click tasks and notes for editing, focus, priority and completion actions. Right-click the background for navigation and window controls.
+
 Use the folder icon on a card or in its editor to move the task to another project. It arrives in **Unsorted**. Existing tasks start in **Inbox**. Switching projects updates the compact queue and leaves a running timer on its original task.
 
 List names appear as tags. Choose a tag before adding a task to put it in that list. Click a card to edit it, or click a step label to rename it. The check circle toggles completion. **Preview Markdown** shows formatted notes without loading external images.

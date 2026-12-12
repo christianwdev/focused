@@ -1,4 +1,5 @@
-import { GripVertical, Play } from 'lucide-react';
+import { useActionMenu } from '../ActionMenu';
+import { CheckCircle2, GripVertical, Play } from 'lucide-react';
 import { useMiniDragMotion } from '../../hooks/useMiniDragMotion';
 import { usePointerDrag } from '../../hooks/usePointerDrag';
 import type { TaskItem, TaskPatch } from '../../../shared/types';
@@ -58,6 +59,7 @@ export function MiniQueueDrawer({
       onReorderList,
     });
 
+  const menu = useActionMenu();
   const positions = useMiniDragMotion(displayedActiveTasks, rowRefs, drag);
 
   if (tasks.length === 0) return null;
@@ -84,6 +86,12 @@ export function MiniQueueDrawer({
               >
                 <div
                   data-dragging={lifted}
+                  onContextMenu={e =>
+                    menu(e, [
+                      { label: 'Focus', icon: Play, run: () => onFocusTask(task.id) },
+                      { label: 'Complete', icon: CheckCircle2, run: () => onCompleteTask(task) },
+                    ])
+                  }
                   onMouseDown={e => e.preventDefault()}
                   onPointerDown={e => startPointerDrag(e, task, idx)}
                   className={`mini-queue-row ${tierClass} ${isCompleting ? 'completing' : ''}`}

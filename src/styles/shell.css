@@ -822,8 +822,8 @@
   text-overflow: ellipsis;
   color: var(--text-muted);
 }
-.focus-switcher-popover .ac-hint {
-  flex-shrink: 0;
+.focus-switcher-popover .general-dot {
+  border: 1px solid var(--text-secondary);
 }
 .focus-strip-wrap:has(.focus-switcher-popover) {
   z-index: 45;

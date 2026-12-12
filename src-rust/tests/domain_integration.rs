@@ -1146,6 +1146,52 @@ fn project_folders_round_trip_and_legacy_tasks_land_in_inbox() {
 }
 
 #[test]
+fn project_management_protects_inbox_and_preserves_tasks_and_running_timer() {
+    let today = "2026-01-01";
+    let now = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
+    let mut state = default_state(now, today);
+    let edit = |s: &mut AppState, args: serde_json::Value| {
+        let env: IpcEnvelope =
+            serde_json::from_value(json!({"id":1,"method":"projects:edit","args":args})).unwrap();
+        dispatch_domain_command(s, env.command, now, today);
+    };
+    edit(&mut state, json!({"op":"create","name":"Work"}));
+    let id = state.selected_project_id.clone();
+    edit(&mut state, json!({"op":"addList","name":"Design"}));
+    for name in ["  ", " iNbOx "] {
+        edit(&mut state, json!({"op":"rename","id":id,"name":name}));
+    }
+    edit(&mut state, json!({"op":"rename","id":"","name":"Other"}));
+    edit(&mut state, json!({"op":"delete","id":""}));
+    assert_eq!(state.projects[0].name, "Inbox");
+    assert_eq!(state.projects[1].name, "Work");
+    edit(
+        &mut state,
+        json!({"op":"rename","id":id,"name":"  Studio  "}),
+    );
+    assert_eq!(state.projects[1].name, "Studio");
+    assert_eq!(state.projects[1].lists, ["Design"]);
+    assert_eq!(state.selected_project_id, id);
+    state.tasks[0].notes = "Keep me".into();
+    state.tasks[0].total_seconds = 350;
+    state.tasks[1].completed = true;
+    let original = state.tasks.clone();
+    state.tasks[0].project_id = id.clone();
+    state.tasks[1].project_id = id.clone();
+    state.timer.active_task_id = Some(state.tasks[0].id.clone());
+    state.timer.running = true;
+    state.timer.session_started_at = Some(now.to_rfc3339());
+    let timer = state.timer.clone();
+    edit(&mut state, json!({"op":"delete","id":id}));
+    assert!(state.selected_project_id.is_empty());
+    assert_eq!(state.projects.len(), 1);
+    assert_eq!(state.tasks, original);
+    assert_eq!(state.timer, timer);
+    let loaded: AppState = serde_json::from_value(json!(state)).unwrap();
+    assert_eq!(loaded, state);
+}
+
+#[test]
 fn board_drop_moves_and_reorders_only_peers_in_one_save() {
     use focused::domain::ipc::{ProjectEdit, SideEffect};
     let today = "2026-06-15";

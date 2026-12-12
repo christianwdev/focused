@@ -28,9 +28,9 @@
     const rect = el.getBoundingClientRect();
     return {x:rect.left+rect.width/2,y:rect.top+rect.height*fraction};
   };
-  const mouse = (type, at) => {
+  const mouse = (type, at, button = 'left') => {
     window.ipc.postMessage('smoke:mouse:'+JSON.stringify({
-      type,...at,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:type==='mouseMoved'?0:1,
+      type,...at,button,buttons:type==='mouseReleased'?0:(button==='right'?2:1),clickCount:type==='mouseMoved'?0:1,
     }));
   };
   const assert = (ok, message) => { if (!ok) throw new Error(message); };
@@ -51,6 +51,14 @@
     await wait('.picker-input');
     await mouseClick(selector);
     assert(!find('.picker-input'), 'Second click reopened ' + selector);
+  }
+  async function contextMenu(selector) {
+    const target = await wait(selector);
+    const at = point(target);
+    assert(target.contains(document.elementFromPoint(at.x, at.y)), 'Obscured context target '+selector);
+    mouse('mousePressed',at,'right');
+    mouse('mouseReleased',at,'right');
+    return wait('.action-menu');
   }
   const fail = error => window.ipc.postMessage('smoke-error: ' + error);
   window.addEventListener('error', event => fail(event.message));
@@ -127,6 +135,11 @@
     await wait('.project-menu');
     await mouseClick('.command-input',.95);
     assert(!find('.project-menu'), 'Outside click left project switcher open');
+    const field = await setField('.command-input','Text actions');
+    await contextMenu('.command-input');
+    await click('.action-menu button:last-child');
+    await wait('.command-input',el=>el.selectionStart===0 && el.selectionEnd===field.value.length);
+    await setField('.command-input','');
     const tag = await wait('.project-tag-btn .tag-text');
     assert(tag.clientWidth > 0 && tag.scrollHeight <= tag.clientHeight && getComputedStyle(tag).whiteSpace === 'nowrap', 'Long tag wrapped');
     const filters = await wait('.project-filter-strip');
@@ -174,7 +187,11 @@
     await wait('.task-row-item:first-child [title="Star as priority"]');
     await click('.task-row-item:first-child [title="Star as priority"]');
     await wait('[title="Unpin priority"]');
-    await click('.task-row-item');
+    const taskMenu=await contextMenu('.task-name');
+    assert(taskMenu.textContent.includes('Edit task'), 'Missing task actions');
+    press(document.activeElement,'ArrowDown');
+    await wait('.action-menu button:nth-child(2)',el=>el===document.activeElement);
+    await click('.action-menu button:first-child');
     await checkTagToggle('.editor-props-row .editor-prop-chip');
     await click('.substep-text');
     const editing = await setField('.step-rename','Scrap this');
@@ -194,6 +211,9 @@
     await wait('.daily-pill');
     await click('.focus-strip-trigger');
     const option=await wait('.focus-switcher-popover .picker-option');
+    assert(!find('.focus-switcher-popover .ac-hint'), 'Unexpected focus picker heading');
+    const focusTitles=document.querySelectorAll('.focus-switcher-title');
+    assert(focusTitles[0].offsetLeft===focusTitles[1].offsetLeft && getComputedStyle(option.querySelector('.p-dot')).borderLeftWidth!=='0px','General focus marker or alignment missing');
     option.focus();
     window.dispatchEvent(new KeyboardEvent('keydown',{key:'End'}));
     assert(document.activeElement===find('.focus-switcher-popover .picker-option:last-child'),'Focus menu did not move to last task');
@@ -203,6 +223,10 @@
     await click('[title="Maximize window"]');
     const longTag=await wait('.board-tag[title="Long project with spaces"] span:nth-child(2)');
     assert(longTag.scrollHeight<=longTag.clientHeight && getComputedStyle(longTag).whiteSpace==='nowrap','Board tag wrapped');
+    await contextMenu('.board-name');
+    press(document.activeElement,'Escape');
+    await wait('.board-tag',()=>!find('.action-menu'));
+    assert(!find('.board-lift'),'Right click dragged a card');
     await checkTagToggle('.board-tag');
     await click('.board-tag');
     const picker = await wait('.picker-input');
@@ -308,6 +332,28 @@
     await click('.task-row-item');
     await setField('.editor-footer [aria-label="Move to project"]',launch);
     await wait('.empty-state');
+    await contextMenu('.project-select');
+    await click('.action-menu button:nth-child(2)');
+    await setField('[aria-label="Project name"]',' inbox ');
+    await wait('.project-dialog [role=alert]');
+    assert(find('.project-dialog button[type=submit]').disabled,'Duplicate project accepted');
+    await submit('[aria-label="Project name"]','New studio');
+    await wait('.project-select .tag-text',el=>el.textContent==='New studio');
+    assert(find('.project-select').value===studio,'Renaming changed project ID');
+    await click('.project-select');
+    await click('.project-links [aria-label="Projects"]');
+    await contextMenu('.folder-card');
+    assert(!find('.action-menu .danger'),'Inbox can be deleted');
+    press(document.activeElement,'Escape');
+    await click('[aria-label="Manage New studio"]');
+    await click('.action-menu .danger');
+    await click('.project-dialog .btn-ghost');
+    await click('[aria-label="Manage New studio"]');
+    await click('.action-menu .danger');
+    await click('.project-dialog button[type=submit]');
+    await wait('.project-library',()=>!find('[aria-label="Manage New studio"]'));
+    await click('.current-board');
+    await wait('.project-select',el=>el.value==='');
     await mouseClick('.project-select');
     await click('.project-options button[value="'+launch+'"]');
     await wait('.project-select .tag-text',el=>el.textContent==='Launch');
