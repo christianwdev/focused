@@ -76,9 +76,7 @@ export function TaskRowActions({
   }
 
   return (
-    <div
-      className={`task-focus-actions ${isRunningThis || confirmingDelete ? 'always-visible' : ''}`}
-    >
+    <div className={`task-focus-actions ${confirmingDelete ? 'always-visible' : ''}`}>
       {confirmingDelete ? (
         <button
           type="button"
