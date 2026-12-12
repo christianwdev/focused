@@ -25,6 +25,7 @@ export interface FloatingDragState {
 
 interface UsePointerDragOptions {
   activeTasks: TaskItem[];
+  holdDrop?: boolean;
   completingIds: Record<string, boolean>;
   editingTaskId: string | null;
   onUpdateTask: (id: string, patch: TaskPatch) => Promise<void>;
@@ -53,29 +54,46 @@ function findTargetIndex(
   return others.length;
 }
 
+function dragTilt(cur: FloatingDragState, e: PointerEvent) {
+  const vx = e.clientX - cur.lastX;
+  const vy = e.clientY - cur.lastY;
+  const rawTilt = 1.6 + vx * 0.24 + vy * 0.05;
+  const clampedTilt = Math.max(-5.5, Math.min(5.5, rawTilt));
+
+  return cur.tilt * 0.72 + clampedTilt * 0.28;
+}
+
+function projectOrder(tasks: TaskItem[], move: FloatingDragState | null) {
+  if (!move) return tasks;
+  const item = tasks.find(t => t.id === move.task.id);
+
+  if (!item) return tasks;
+  const copy = tasks.filter(t => t.id !== item.id);
+  copy.splice(move.targetIndex, 0, item);
+
+  return copy;
+}
+
 export function usePointerDrag({
   activeTasks,
+  holdDrop = false,
   completingIds,
   editingTaskId,
   onUpdateTask,
   onReorderList,
 }: UsePointerDragOptions) {
   const [drag, setDrag] = useState<FloatingDragState | null>(null);
+  const [pendingDrop, setPendingDrop] = useState<FloatingDragState | null>(null);
   const dragRef = useRef<FloatingDragState | null>(null);
   const suppressClickUntilRef = useRef<number>(0);
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const isDragging = drag !== null;
 
-  const displayedActiveTasks = useMemo(() => {
-    if (!drag || !drag.active) return activeTasks;
-    const without = activeTasks.filter(t => t.id !== drag.task.id);
-    const idx = Math.max(0, Math.min(without.length, drag.targetIndex));
-    const copy = [...without];
-    copy.splice(idx, 0, drag.task);
-
-    return copy;
-  }, [activeTasks, drag]);
+  const displayedActiveTasks = useMemo(
+    () => projectOrder(activeTasks, drag?.active ? drag : pendingDrop),
+    [activeTasks, drag, pendingDrop],
+  );
 
   const cancelDrag = useCallback(() => {
     if (dragRef.current) {
@@ -102,12 +120,6 @@ export function usePointerDrag({
       const nextY = e.clientY - cur.offsetY;
       const centerY = nextY + cur.height / 2;
 
-      const vx = e.clientX - cur.lastX;
-      const vy = e.clientY - cur.lastY;
-      const rawTilt = 1.6 + vx * 0.24 + vy * 0.05;
-      const clampedTilt = Math.max(-5.5, Math.min(5.5, rawTilt));
-      const smoothedTilt = cur.tilt * 0.72 + clampedTilt * 0.28;
-
       const others = activeTasks.filter(t => t.id !== cur.task.id);
       const nextTarget = findTargetIndex(others, rowRefs.current, centerY);
 
@@ -116,7 +128,7 @@ export function usePointerDrag({
         active: true,
         lastX: e.clientX,
         lastY: e.clientY,
-        tilt: smoothedTilt,
+        tilt: dragTilt(cur, e),
         x: nextX,
         y: nextY,
         targetIndex: nextTarget,
@@ -150,7 +162,14 @@ export function usePointerDrag({
           await onReorderList(nextIds);
         };
 
-        persistReorder().catch(console.error);
+        // Keep the gap in place across the native pin and reorder responses.
+        if (holdDrop) setPendingDrop(cur);
+
+        persistReorder()
+          .catch(console.error)
+          .finally(() => {
+            if (holdDrop) setPendingDrop(previous => (previous === cur ? null : previous));
+          });
       }
     };
 
@@ -165,7 +184,7 @@ export function usePointerDrag({
       window.removeEventListener('pointercancel', cancelDrag);
       window.removeEventListener('blur', cancelDrag);
     };
-  }, [isDragging, activeTasks, onReorderList, onUpdateTask, cancelDrag]);
+  }, [isDragging, activeTasks, holdDrop, onReorderList, onUpdateTask, cancelDrag]);
 
   const startPointerDrag = (e: React.PointerEvent<HTMLElement>, task: TaskItem, index: number) => {
     if (e.button !== 0 || task.completed || completingIds[task.id] || editingTaskId === task.id) {
