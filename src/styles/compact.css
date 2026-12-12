@@ -577,7 +577,7 @@
   pointer-events: none;
 }
 
-.mini-queue-row:is(:hover, :has(:focus-visible), [data-dragging='true']) .mini-queue-actions {
+.mini-queue-row:is(:hover, :focus-within, [data-dragging='true']) .mini-queue-actions {
   position: static;
   opacity: 1;
   pointer-events: auto;
@@ -604,7 +604,7 @@
   color: var(--text-secondary);
 }
 
-.mini-queue-row:is(:hover, :has(:focus-visible), [data-dragging='true']) .mini-grip {
+.mini-queue-row:is(:hover, :focus-within, [data-dragging='true']) .mini-grip {
   opacity: 1;
 }
 @media (hover: none) {
