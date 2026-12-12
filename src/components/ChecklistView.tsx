@@ -10,7 +10,6 @@ import { projectTasks, compareOpenTasks } from '../utils/tasks';
 import { FloatingDragOverlay } from './checklist/FloatingDragOverlay';
 import { QuickAddTaskBar } from './checklist/QuickAddTaskBar';
 import { type ChecklistRowUiState, TaskItemSlot } from './checklist/TaskItemSlot';
-import { ChecklistWorkspace, type OpenLibrary } from './LibraryTabs';
 import { ListFilters } from './ListFilters';
 import { getTagAnchor, TagPopover, type TagAnchor } from './TagPopover';
 
@@ -69,7 +68,7 @@ function CompletedTasksAccordion({
   );
 }
 
-export function ChecklistView({ onOpenLibrary }: { onOpenLibrary: OpenLibrary }) {
+export function ChecklistView() {
   const { state, actions } = useFocused();
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [showCompleted, setShowCompleted] = useState(false);
@@ -174,7 +173,6 @@ export function ChecklistView({ onOpenLibrary }: { onOpenLibrary: OpenLibrary })
 
   return (
     <>
-      <ChecklistWorkspace onOpen={onOpenLibrary} />
       <QuickAddTaskBar
         inputRef={inputRef}
         allTags={allTags}

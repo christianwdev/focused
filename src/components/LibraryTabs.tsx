@@ -1,4 +1,5 @@
-import { ChevronDown, Folder, Inbox, Folders, FileText } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, Folder, Inbox, Folders, FileText } from 'lucide-react';
 import { useFocused } from '../context/FocusedContext';
 
 type LibraryPage = 'projects' | 'notes';
@@ -7,15 +8,7 @@ export type WorkspacePage = 'board' | LibraryPage;
 
 export type OpenLibrary = (page: LibraryPage) => void;
 
-export function LibraryTabs({
-  page,
-  onOpen,
-  compact = false,
-}: {
-  page: WorkspacePage;
-  onOpen: OpenLibrary;
-  compact?: boolean;
-}) {
+export function LibraryTabs({ page, onOpen }: { page: WorkspacePage; onOpen: OpenLibrary }) {
   return (
     <>
       <button
@@ -26,7 +19,7 @@ export function LibraryTabs({
         onClick={() => onOpen('projects')}
       >
         <Folders size={16} />
-        {!compact && 'Projects'}
+        Projects
       </button>
       <button
         type="button"
@@ -36,36 +29,126 @@ export function LibraryTabs({
         onClick={() => onOpen('notes')}
       >
         <FileText size={16} />
-        {!compact && 'Notes'}
+        Notes
       </button>
     </>
   );
 }
 
-export function ChecklistWorkspace({ onOpen }: { onOpen: OpenLibrary }) {
-  const { state, actions } = useFocused();
-  const project = state.projects.find(p => p.id === state.selectedProjectId);
+export function ProjectSwitcher({ onOpen }: { onOpen: OpenLibrary }) {
+  const { state, actions, openTasks } = useFocused();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const name = state.projects.find(p => p.id === state.selectedProjectId)?.name ?? 'Inbox';
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const el = root.current;
+    el?.querySelector<HTMLButtonElement>('[aria-current=true]')?.focus();
+
+    const dismiss = (e: Event) => {
+      if (e.target instanceof Node && !el?.contains(e.target)) setOpen(false);
+    };
+
+    document.addEventListener('pointerdown', dismiss, true);
+    document.addEventListener('focusin', dismiss, true);
+
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true);
+      document.removeEventListener('focusin', dismiss, true);
+    };
+  }, [open]);
 
   return (
-    <nav className="checklist-workspace" aria-label="Project navigation">
-      <label className="checklist-project" title={project?.name}>
-        {state.selectedProjectId ? <Folder size={17} /> : <Inbox size={17} />}
-        <span>{project?.name}</span>
-        <ChevronDown size={14} />
-        <select
-          className="project-select"
-          aria-label="Current project"
-          value={state.selectedProjectId}
-          onChange={e => actions.editProject({ op: 'select', id: e.target.value })}
-        >
-          {state.projects.map(p => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <LibraryTabs compact page="board" onOpen={onOpen} />
-    </nav>
+    <div
+      ref={root}
+      onKeyDown={e => {
+        if (open && e.key === 'Escape') {
+          e.stopPropagation();
+          e.preventDefault();
+          close();
+
+          return;
+        }
+
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+        e.preventDefault();
+
+        if (!open) {
+          setOpen(true);
+
+          return;
+        }
+
+        const items = Array.from(
+          e.currentTarget.querySelectorAll<HTMLButtonElement>('.project-menu button'),
+        );
+
+        const current = items.findIndex(item => item === document.activeElement);
+        let next = current + (e.key === 'ArrowUp' ? -1 : 1);
+
+        if (e.key === 'Home') next = 0;
+
+        if (e.key === 'End') next = items.length - 1;
+        items[(next + items.length) % items.length]?.focus();
+      }}
+    >
+      <button
+        type="button"
+        ref={trigger}
+        className="nav-item active project-select"
+        title={name + ' · Switch project or open Projects and Notes'}
+        aria-label={
+          name +
+          ', ' +
+          String(openTasks.length) +
+          ' open tasks. Switch project or open Projects and Notes'
+        }
+        aria-expanded={open}
+        aria-controls={open ? 'project-options' : undefined}
+        value={state.selectedProjectId}
+        onClick={() => setOpen(v => !v)}
+      >
+        {state.selectedProjectId ? <Folder size={13} /> : <Inbox size={13} />}
+        <span className="tag-text">{name}</span>
+        <span className="nav-pill">{openTasks.length}</span>
+        <ChevronDown size={12} className="project-caret" />
+      </button>
+      {open && (
+        <nav className="project-menu" id="project-options" aria-label="Project navigation">
+          <div className="project-options">
+            {state.projects.map(p => (
+              <button
+                type="button"
+                key={p.id}
+                value={p.id}
+                className="picker-option"
+                aria-current={p.id === state.selectedProjectId}
+                title={p.name}
+                onClick={async () => {
+                  close();
+
+                  if (p.id !== state.selectedProjectId)
+                    await actions.editProject({ op: 'select', id: p.id });
+                }}
+              >
+                {p.id ? <Folder size={15} /> : <Inbox size={15} />}
+                <span className="tag-text">{p.name}</span>
+                {p.id === state.selectedProjectId && <Check size={14} />}
+              </button>
+            ))}
+          </div>
+          <div className="project-links">
+            <LibraryTabs page="board" onOpen={onOpen} />
+          </div>
+        </nav>
+      )}
+    </div>
   );
 }

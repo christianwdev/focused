@@ -1,4 +1,5 @@
 import { CheckSquare, Clock, Shield } from 'lucide-react';
+import { ProjectSwitcher, type OpenLibrary } from '../LibraryTabs';
 
 export type NavTab = 'tasks' | 'focus' | 'guard';
 
@@ -8,6 +9,7 @@ interface NavBarProps {
   running: boolean;
   locked: boolean;
   activeGuardsCount: number;
+  onOpenLibrary: OpenLibrary;
   onSelectTab: (tab: NavTab) => void;
 }
 
@@ -33,19 +35,20 @@ export function NavBar({
   running,
   locked,
   activeGuardsCount,
+  onOpenLibrary,
   onSelectTab,
 }: NavBarProps) {
   return (
     <div className="nav-bar">
-      <button
-        type="button"
-        className={`nav-item ${tab === 'tasks' ? 'active' : ''}`}
-        onClick={() => onSelectTab('tasks')}
-      >
-        <CheckSquare size={12} />
-        Tasks
-        <span className="nav-pill">{remainingTasksCount}</span>
-      </button>
+      {tab === 'tasks' ? (
+        <ProjectSwitcher onOpen={onOpenLibrary} />
+      ) : (
+        <button type="button" className="nav-item" onClick={() => onSelectTab('tasks')}>
+          <CheckSquare size={12} />
+          Tasks
+          <span className="nav-pill">{remainingTasksCount}</span>
+        </button>
+      )}
 
       <button
         type="button"
