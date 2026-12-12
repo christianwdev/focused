@@ -97,10 +97,24 @@ fn parse_ipc_command(method: &str, args: Value) -> Result<IpcCommand, String> {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum ProjectEdit {
-    Create { name: String },
-    Select { id: String },
-    AddList { name: String },
-    Move { task: String, project: String },
+    Create {
+        name: String,
+    },
+    Select {
+        id: String,
+    },
+    AddList {
+        name: String,
+    },
+    Move {
+        task: String,
+        project: String,
+    },
+    Place {
+        task: String,
+        tag: String,
+        before: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]

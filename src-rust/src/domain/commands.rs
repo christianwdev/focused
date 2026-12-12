@@ -153,6 +153,9 @@ fn handle_project(state: &mut AppState, edit: crate::domain::ipc::ProjectEdit) -
                 }
             }
         }
+        ProjectEdit::Place { task, tag, before } => {
+            return place_card(state, task, tag, before);
+        }
         ProjectEdit::Move { task, project } => {
             if state.projects.iter().any(|p| p.id == project) {
                 if let Some(t) = state
@@ -344,6 +347,63 @@ fn handle_tasks_reorder(state: &mut AppState, args: ReorderTaskArgs) -> Dispatch
     }
 
     DispatchResult::state_response(state, effects)
+}
+
+/// Retag and reorder as one save, preserving other projects and priority groups.
+fn place_card(
+    state: &mut AppState,
+    task: String,
+    tag: String,
+    before: Option<String>,
+) -> DispatchResult {
+    let Some(source) = state
+        .tasks
+        .iter()
+        .find(|t| t.id == task && t.project_id == state.selected_project_id)
+    else {
+        return DispatchResult::state_response(state, vec![]);
+    };
+    let tag: String = tag.trim().chars().take(24).collect();
+    let mut peers: Vec<_> = state
+        .tasks
+        .iter()
+        .filter(|t| {
+            t.project_id == source.project_id
+                && t.tag == tag
+                && t.completed == source.completed
+                && t.pinned == source.pinned
+                && t.id != task
+        })
+        .collect();
+    peers.sort_by_key(|t| t.order);
+    let mut ordered_ids: Vec<_> = peers.into_iter().map(|t| t.id.clone()).collect();
+    let index = ordered_ids
+        .iter()
+        .position(|id| Some(id) == before.as_ref())
+        .unwrap_or(ordered_ids.len());
+    // Keep a list inferred from a tag available after its last card moves out.
+    if source.tag != tag
+        && !source.tag.is_empty()
+        && !state
+            .tasks
+            .iter()
+            .any(|t| t.id != task && t.project_id == source.project_id && t.tag == source.tag)
+    {
+        if let Some(project) = state
+            .projects
+            .iter_mut()
+            .find(|p| p.id == source.project_id)
+        {
+            if !project.lists.contains(&source.tag) {
+                project.lists.push(source.tag.clone());
+            }
+        }
+    }
+    if let Some(card) = state.tasks.iter_mut().find(|t| t.id == task) {
+        card.tag = tag;
+    }
+    ordered_ids.insert(index, task);
+    handle_tasks_reorder_list(state, ReorderTasksListArgs { ordered_ids })
 }
 
 fn handle_tasks_reorder_list(state: &mut AppState, args: ReorderTasksListArgs) -> DispatchResult {

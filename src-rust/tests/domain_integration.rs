@@ -1146,6 +1146,50 @@ fn project_folders_round_trip_and_legacy_tasks_land_in_inbox() {
 }
 
 #[test]
+fn board_drop_moves_and_reorders_only_peers_in_one_save() {
+    use focused::domain::ipc::{ProjectEdit, SideEffect};
+    let today = "2026-06-15";
+    let now = Utc.with_ymd_and_hms(2026, 6, 15, 12, 0, 0).unwrap();
+    let mut state = default_state(now, today);
+    let pinned = state.tasks[0].clone();
+    let original = state.tasks[1].clone();
+    let other = state.tasks[2].clone();
+    let place = |s: &mut AppState, before: Option<String>| {
+        dispatch_domain_command(
+            s,
+            IpcCommand::Project(ProjectEdit::Place {
+                task: other.id.clone(),
+                tag: original.tag.clone(),
+                before,
+            }),
+            now,
+            today,
+        )
+    };
+    let result = place(&mut state, Some(original.id.clone()));
+    assert_eq!(result.effects, vec![SideEffect::SaveState]);
+    state = serde_json::from_value(json!(state)).unwrap();
+    assert_eq!(state.tasks[0], pinned);
+    assert_eq!(state.tasks[1].id, other.id);
+    assert_eq!(state.tasks[1].tag, original.tag);
+    assert!(state.projects[0].lists.contains(&other.tag));
+    place(&mut state, None);
+    assert_eq!(state.tasks[1].id, original.id);
+    assert_eq!(state.tasks[2].id, other.id);
+    dispatch_domain_command(
+        &mut state,
+        IpcCommand::Project(ProjectEdit::Create {
+            name: "Elsewhere".into(),
+        }),
+        now,
+        today,
+    );
+    let unchanged = state.clone();
+    place(&mut state, Some(original.id.clone()));
+    assert_eq!(state, unchanged);
+}
+
+#[test]
 fn switching_projects_preserves_a_live_session_and_its_time() {
     use focused::domain::ipc::ProjectEdit;
     let today = "2026-06-15";

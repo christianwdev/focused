@@ -7,6 +7,7 @@ export interface Project {
 export type ProjectEdit =
   | { op: 'create' | 'addList'; name: string }
   | { op: 'select'; id: string }
+  | { op: 'place'; task: string; tag: string; before: string | null }
   | { op: 'move'; task: string; project: string };
 
 export interface TaskItem {

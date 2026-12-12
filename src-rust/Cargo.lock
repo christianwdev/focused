@@ -630,6 +630,8 @@ dependencies = [
  "tokio",
  "tray-icon",
  "uuid",
+ "webview2-com",
+ "windows-core",
  "windows-sys 0.59.0",
  "wry",
 ]

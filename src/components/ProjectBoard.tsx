@@ -5,6 +5,7 @@ import { useFocused } from '../context/FocusedContext';
 import { getTagColor } from '../utils/tags';
 import { compareOpenTasks } from '../utils/tasks';
 import type { CSSProperties } from 'react';
+import { useBoardDrag } from '../hooks/useBoardDrag';
 import { BoardCard } from './BoardCard';
 import { ProjectLibrary } from './ProjectLibrary';
 import { TaskEditorCard } from './TaskEditorCard';
@@ -70,7 +71,6 @@ function ListColumn({
   onEdit: (id: string) => void;
 }) {
   const { actions } = useFocused();
-  const [over, setOver] = useState(false);
 
   const style: CSSProperties & { '--accent': string } = { '--accent': getTagColor(tag) };
 
@@ -79,28 +79,7 @@ function ListColumn({
     .toSorted((a, b) => Number(a.completed) - Number(b.completed) || compareOpenTasks(a, b));
 
   return (
-    <section
-      className="board-column"
-      style={style}
-      data-over={over}
-      onDragOver={e => {
-        if (!e.dataTransfer.types.includes('application/x-focused-task')) return;
-        e.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={e => {
-        if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget))
-          setOver(false);
-      }}
-      onDrop={e => {
-        e.preventDefault();
-        setOver(false);
-        const id = e.dataTransfer.getData('application/x-focused-task');
-
-        if (tasks.some(t => t.id === id && t.tag !== tag))
-          actions.updateTask(id, { tag }).catch(console.error);
-      }}
-    >
+    <section className="board-column" style={style} data-column={tag}>
       <h2>
         <span className="p-dot" />
         <span title={tag || 'Unsorted'}>{tag || 'Unsorted'}</span>
@@ -120,10 +99,11 @@ function ListColumn({
 function BoardLists({ project, onEdit }: { project: Project; onEdit: (id: string) => void }) {
   const { state, actions } = useFocused();
   const tasks = state.tasks.filter(t => t.projectId === project.id);
+  const drag = useBoardDrag();
   const lists = Array.from(new Set(['', ...project.lists, ...tasks.map(t => t.tag)]));
 
   return (
-    <div className="board-lists">
+    <div className="board-lists" {...drag}>
       {lists.map(tag => (
         <ListColumn key={tag} tag={tag} tasks={tasks} lists={lists} onEdit={onEdit} />
       ))}
