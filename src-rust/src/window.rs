@@ -48,12 +48,12 @@ impl WindowGeometry {
     pub fn hide_mini_drawer_now(&mut self, drawer_hwnd: HWND) {
         self.mini_expanded = false;
         self.drawer_hide_gen = self.drawer_hide_gen.wrapping_add(1);
-        win32::hide_window_async(drawer_hwnd);
+        win32::hide_popup(drawer_hwnd);
     }
 
     pub fn finish_delayed_hide(&self, gen: u64, drawer_hwnd: HWND) {
         if gen == self.drawer_hide_gen && !self.mini_expanded {
-            win32::hide_window_async(drawer_hwnd);
+            win32::hide_popup(drawer_hwnd);
         }
     }
 
@@ -153,7 +153,7 @@ impl WindowGeometry {
         next_expanded: bool,
         proxy: &EventLoopProxy<UserEvent>,
     ) -> MiniDrawerDirection {
-        if !view_mode.is_compact() {
+        if !view_mode.is_compact() || !window.is_visible() || window.is_minimized() {
             self.hide_mini_drawer_now(drawer_hwnd);
             return MiniDrawerDirection::Down;
         }
@@ -247,12 +247,14 @@ pub fn build_main_window(
 }
 
 pub fn build_mini_drawer_window(
+    owner: &Window,
     event_loop: &EventLoop<UserEvent>,
     init_top: bool,
     init_opacity: f64,
 ) -> (Window, HWND) {
     let window = WindowBuilder::new()
         .with_title("Focused Drawer")
+        .with_owner_window(owner.hwnd())
         .with_decorations(false)
         .with_transparent(true)
         .with_undecorated_shadow(false)
@@ -271,8 +273,8 @@ pub fn build_mini_drawer_window(
 }
 
 pub fn toggle_visibility(window: &Window) {
-    if window.is_visible() && window.is_focused() {
-        window.set_visible(false);
+    if window.is_visible() && !window.is_minimized() {
+        win32::hide_to_tray(window);
     } else {
         window.set_visible(true);
         window.set_minimized(false);

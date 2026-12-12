@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { TaskItem, TaskPatch } from '../../shared/types';
 import { parseTaskNotes, serializeTaskNotes, type SubStep } from '../utils/taskNotes';
+import { usePendingEdits } from './usePendingEdits';
 
 const NOTES_DEBOUNCE_MS = 360;
 
@@ -8,25 +9,13 @@ export function useTaskEditorState(task: TaskItem, onUpdate: (patch: TaskPatch) 
   const [title, setTitle] = useState(task.title);
   const [notesDraft, setNotesDraft] = useState(() => parseTaskNotes(task.notes));
   const [savedLabel, setSavedLabel] = useState<'idle' | 'saving' | 'saved'>('idle');
-  const saveTimerRef = useRef<number | null>(null);
-
-  useEffect(
-    () => () => {
-      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-    },
-    [],
-  );
+  const edits = usePendingEdits();
 
   const setBody = (body: string) => setNotesDraft(prev => ({ ...prev, body }));
   const setSteps = (steps: SubStep[]) => setNotesDraft(prev => ({ ...prev, steps }));
 
   const persistNotes = (nextBody: string, nextSteps: SubStep[], immediate = false) => {
     const serialized = serializeTaskNotes(nextBody, nextSteps);
-
-    if (saveTimerRef.current) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
 
     const doSave = () => {
       onUpdate({ notes: serialized })
@@ -41,9 +30,10 @@ export function useTaskEditorState(task: TaskItem, onUpdate: (patch: TaskPatch) 
     setSavedLabel('saving');
 
     if (immediate) {
+      edits.cancel(task.id);
       doSave();
     } else {
-      saveTimerRef.current = window.setTimeout(doSave, NOTES_DEBOUNCE_MS);
+      edits.schedule(task.id, NOTES_DEBOUNCE_MS, doSave);
     }
   };
 

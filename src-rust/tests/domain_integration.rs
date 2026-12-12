@@ -831,3 +831,72 @@ fn mini_drawer_opens_upward_when_near_bottom_and_pins_bottom_edge() {
     assert_eq!(flush_x, 1500);
     assert_eq!(flush_y + popup_h - overlap, flush_pill.y);
 }
+
+#[test]
+fn strict_lockdown_survives_duplicate_starts_and_remote_rule_replacement() {
+    let now = fixed_time();
+    let today = "2026-06-15";
+    let mut state = default_state(now, today);
+    state.guarded_apps[0].enabled = true;
+    for (duration_minutes, strict_mode) in [(60, true), (5, false)] {
+        dispatch_domain_command(
+            &mut state,
+            IpcCommand::GuardStartLockdown(StartLockdownArgs {
+                duration_minutes,
+                strict_mode,
+            }),
+            now,
+            today,
+        );
+    }
+    assert!(is_strict_lock(&state));
+    assert_eq!(state.lockdown.duration_minutes, 60);
+    let mut remote = state.clone();
+    remote.guarded_apps.clear();
+    remote.guarded_sites.clear();
+    remote.timer.auto_lock_guard = false;
+    remote.tasks[0].title = "Synced task".into();
+    let before = state.clone();
+    dispatch_domain_command(
+        &mut state,
+        IpcCommand::StateApplySync(ApplySyncedStateArgs { state: remote }),
+        now,
+        today,
+    );
+    assert_eq!(state.guarded_apps, before.guarded_apps);
+    assert_eq!(state.guarded_sites, before.guarded_sites);
+    assert!(state.timer.auto_lock_guard);
+    assert_eq!(state.tasks[0].title, "Synced task");
+}
+
+#[test]
+fn sync_uses_the_snapshot_date_for_recurring_tasks_and_usage() {
+    let now = fixed_time();
+    let today = "2026-06-15";
+    for (local_date, remote_date, stale) in
+        [("2026-06-14", today, false), (today, "2026-06-14", true)]
+    {
+        let mut state = default_state(now, local_date);
+        let mut remote = default_state(now, remote_date);
+        remote.guarded_apps[0].used_seconds_today = 300;
+        remote.tasks[0].daily = true;
+        remote.tasks[0].completed = true;
+        remote.tasks[0].notes = "[x] Review".into();
+        dispatch_domain_command(
+            &mut state,
+            IpcCommand::StateApplySync(ApplySyncedStateArgs { state: remote }),
+            now,
+            today,
+        );
+        assert_eq!(state.last_active_date, today);
+        assert_eq!(state.tasks[0].completed, !stale);
+        assert_eq!(
+            state.tasks[0].notes,
+            if stale { "[ ] Review" } else { "[x] Review" }
+        );
+        assert_eq!(
+            state.guarded_apps[0].used_seconds_today,
+            if stale { 0 } else { 300 }
+        );
+    }
+}

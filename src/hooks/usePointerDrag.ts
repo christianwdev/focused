@@ -77,6 +77,13 @@ export function usePointerDrag({
     return copy;
   }, [activeTasks, drag]);
 
+  const cancelDrag = useCallback(() => {
+    if (dragRef.current) {
+      dragRef.current = null;
+      setDrag(null);
+    }
+  }, []);
+
   useEffect(() => {
     if (!isDragging) return undefined;
 
@@ -149,14 +156,14 @@ export function usePointerDrag({
 
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('pointercancel', cancelDrag);
 
     return () => {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onPointerUp);
+      window.removeEventListener('pointercancel', cancelDrag);
     };
-  }, [isDragging, activeTasks, onReorderList, onUpdateTask]);
+  }, [isDragging, activeTasks, onReorderList, onUpdateTask, cancelDrag]);
 
   const startPointerDrag = (e: React.PointerEvent<HTMLElement>, task: TaskItem, index: number) => {
     if (e.button !== 0 || task.completed || completingIds[task.id] || editingTaskId === task.id) {
@@ -164,7 +171,7 @@ export function usePointerDrag({
     }
 
     if (
-      e.target instanceof HTMLElement &&
+      e.target instanceof Element &&
       e.target.closest('button, input, textarea, select, .inline-substeps-tree')
     ) {
       return;
@@ -196,13 +203,6 @@ export function usePointerDrag({
     dragRef.current = initial;
     setDrag(initial);
   };
-
-  const cancelDrag = useCallback(() => {
-    if (dragRef.current) {
-      dragRef.current = null;
-      setDrag(null);
-    }
-  }, []);
 
   return {
     drag,

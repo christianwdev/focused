@@ -3,6 +3,7 @@ import type { AppState, MiniPlacement, TaskItem } from '../shared/types';
 import { getFocusedApi } from './bridge/focusedApi';
 import { MiniQueueDrawer } from './components/compact/MiniQueueDrawer';
 import { compareOpenTasks, getModeClass } from './utils/tasks';
+import { usePendingEdits } from './hooks/usePendingEdits';
 
 const COMPLETE_ANIMATION_MS = 500;
 
@@ -11,13 +12,12 @@ export function MiniDrawerPopup() {
   const [visible, setVisible] = useState(false);
   const [direction, setDirection] = useState<MiniPlacement>('down');
   const [completingIds, setCompletingIds] = useState<Record<string, boolean>>({});
-  const timersRef = useRef<Record<string, number>>({});
+  const edits = usePendingEdits();
   const openRafRef = useRef(0);
 
   useEffect(() => {
     let mounted = true;
     const api = getFocusedApi();
-    const timers = timersRef.current;
 
     async function loadInitial() {
       const [initial, placement] = await Promise.all([api.getState(), api.getMiniPlacement()]);
@@ -71,8 +71,6 @@ export function MiniDrawerPopup() {
       window.removeEventListener('keydown', onKeyDown);
 
       if (openRafRef.current) window.cancelAnimationFrame(openRafRef.current);
-
-      Object.values(timers).forEach(t => window.clearTimeout(t));
     };
   }, []);
 
@@ -92,25 +90,23 @@ export function MiniDrawerPopup() {
 
     setCompletingIds(prev => ({ ...prev, [task.id]: true }));
 
-    timersRef.current[task.id] = window.setTimeout(() => {
-      delete timersRef.current[task.id];
+    async function completeTask() {
+      try {
+        const next = await getFocusedApi().updateTask(task.id, { completed: true });
+        setState(next);
+      } finally {
+        setCompletingIds(prev => {
+          const next = { ...prev };
+          delete next[task.id];
 
-      async function completeTask() {
-        try {
-          const next = await getFocusedApi().updateTask(task.id, { completed: true });
-          setState(next);
-        } finally {
-          setCompletingIds(prev => {
-            const next = { ...prev };
-            delete next[task.id];
-
-            return next;
-          });
-        }
+          return next;
+        });
       }
+    }
 
+    edits.schedule(task.id, COMPLETE_ANIMATION_MS, () => {
       completeTask().catch(console.error);
-    }, COMPLETE_ANIMATION_MS);
+    });
   };
 
   const modeClass = getModeClass(state.lockdown.active, state.timer.running);

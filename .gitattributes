@@ -1,0 +1,3 @@
+# Keep Windows checkouts consistent with oxfmt and Linux CI.
+* text=auto eol=lf
+*.ico binary

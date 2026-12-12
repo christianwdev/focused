@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { TaskItem, TaskPatch } from '../../shared/types';
+import { usePendingEdits } from './usePendingEdits';
 
 const COMPLETE_ANIMATION_MS = 520;
 const DELETE_CONFIRM_TIMEOUT_MS = 3_200;
@@ -19,14 +20,10 @@ export function useChecklistTimers({
   const [completedPulseKey, setCompletedPulseKey] = useState(0);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const deleteTimerRef = useRef<number | null>(null);
-  const timersRef = useRef<Record<string, number>>({});
+  const edits = usePendingEdits();
 
   useEffect(() => {
-    const timers = timersRef.current;
-
     return () => {
-      Object.values(timers).forEach(t => window.clearTimeout(t));
-
       if (deleteTimerRef.current) window.clearTimeout(deleteTimerRef.current);
     };
   }, []);
@@ -43,9 +40,7 @@ export function useChecklistTimers({
     onCloseEditIfMatches(task.id);
     setCompletingIds(prev => ({ ...prev, [task.id]: true }));
 
-    timersRef.current[task.id] = window.setTimeout(() => {
-      delete timersRef.current[task.id];
-
+    edits.schedule(task.id, COMPLETE_ANIMATION_MS, () => {
       onUpdateTask(task.id, { completed: true })
         .catch(console.error)
         .finally(() => {
@@ -58,7 +53,7 @@ export function useChecklistTimers({
 
           setCompletedPulseKey(k => k + 1);
         });
-    }, COMPLETE_ANIMATION_MS);
+    });
   };
 
   const armDelete = (taskId: string) => {
