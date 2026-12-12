@@ -116,7 +116,25 @@ mod app_block_policy_serde {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct Project {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub lists: Vec<String>,
+}
+pub fn default_projects() -> Vec<Project> {
+    vec![Project {
+        id: String::new(),
+        name: "Inbox".into(),
+        lists: Vec::new(),
+    }]
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TaskItem {
+    #[serde(default)]
+    pub project_id: String,
     pub id: String,
     pub title: String,
     #[serde(default)]
@@ -508,6 +526,10 @@ pub struct AppState {
     pub last_active_date: String,
     #[serde(default)]
     pub tasks: Vec<TaskItem>,
+    #[serde(default = "default_projects")]
+    pub projects: Vec<Project>,
+    #[serde(default)]
+    pub selected_project_id: String,
     #[serde(default)]
     pub sessions: Vec<WorkSession>,
     #[serde(default)]

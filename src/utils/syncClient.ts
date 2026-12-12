@@ -31,6 +31,7 @@ function normalizeServerUrl(raw: string): string {
 export function stateSyncFingerprint(state: AppState): string {
   return JSON.stringify({
     lastActiveDate: state.lastActiveDate,
+    projects: state.projects,
     tasks: state.tasks.map(({ totalSeconds: _ts, todaySeconds: _today, ...rest }) => rest),
     sessions: state.sessions,
     dailyStats: Object.fromEntries(

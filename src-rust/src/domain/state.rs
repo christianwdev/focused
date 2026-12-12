@@ -21,6 +21,7 @@ pub fn default_tasks(now_iso: &str) -> Vec<TaskItem> {
         .iter()
         .enumerate()
         .map(|(i, (title, tag, pinned))| TaskItem {
+            project_id: String::new(),
             id: Uuid::new_v4().to_string(),
             title: (*title).to_string(),
             tag: (*tag).to_string(),
@@ -196,6 +197,8 @@ pub fn default_state(now: DateTime<Utc>, today: &str) -> AppState {
         version: 2,
         last_active_date: today.to_string(),
         tasks,
+        projects: crate::domain::models::default_projects(),
+        selected_project_id: String::new(),
         sessions: Vec::new(),
         daily_stats,
         timer: TimerState {
@@ -260,6 +263,7 @@ pub fn normalize_loaded_state(state: &mut AppState, now: DateTime<Utc>, today: &
         state.version = 2;
     }
 
+    normalize_projects(state);
     sanitize_guarded_apps(&mut state.guarded_apps);
 
     state.sessions.truncate(MAX_SESSIONS);
@@ -288,6 +292,24 @@ pub fn normalize_loaded_state(state: &mut AppState, now: DateTime<Utc>, today: &
     }
 
     debug_assert_invariants(state);
+}
+
+pub fn normalize_projects(state: &mut AppState) {
+    let mut ids = HashSet::new();
+    state.projects.retain(|p| ids.insert(p.id.clone()));
+    if !ids.contains("") {
+        state
+            .projects
+            .insert(0, crate::domain::models::default_projects().remove(0));
+    }
+    if !ids.contains(&state.selected_project_id) {
+        state.selected_project_id.clear();
+    }
+    for task in &mut state.tasks {
+        if !ids.contains(&task.project_id) {
+            task.project_id.clear();
+        }
+    }
 }
 
 /// Removes protected processes and duplicate process entries from `guarded_apps`.

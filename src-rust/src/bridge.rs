@@ -85,6 +85,8 @@ const INIT_SCRIPT: &str = r#"
       listeners.add(cb);
       return () => listeners.delete(cb);
     },
+    editProject: (edit) => call('projects:edit',edit),
+    setBoard: (open) => call('window:board',open),
     addTask: (payload) => call('tasks:add', payload),
     updateTask: (id, patch) => call('tasks:update', { id, patch }),
     deleteTask: (id) => call('tasks:delete', { id }),
@@ -262,6 +264,11 @@ pub fn handle_ipc_message(raw: &str, ctx: &mut ShellContext<'_>) {
             resolve_ipc(ctx.caller_webview, envelope.id, &val);
         }
 
+        IpcCommand::WindowBoard(open) => {
+            ctx.window
+                .set_fullscreen(open.then_some(tao::window::Fullscreen::Borderless(None)));
+            resolve_ipc(ctx.caller_webview, envelope.id, &json!(open));
+        }
         IpcCommand::AgentApi(action) => {
             let result = ctx.agent_api.control(action, ctx.state);
             resolve_ipc(ctx.caller_webview, envelope.id, &result);

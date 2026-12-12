@@ -53,6 +53,8 @@ fn decode_args<T: for<'de> Deserialize<'de>>(method: &str, args: Value) -> Resul
 fn parse_ipc_command(method: &str, args: Value) -> Result<IpcCommand, String> {
     match method {
         "state:get" => Ok(IpcCommand::StateGet),
+        "projects:edit" => Ok(IpcCommand::Project(decode_args(method, args)?)),
+        "window:board" => Ok(IpcCommand::WindowBoard(decode_args(method, args)?)),
         "tasks:add" => Ok(IpcCommand::TasksAdd(decode_args(method, args)?)),
         "tasks:update" => Ok(IpcCommand::TasksUpdate(decode_args(method, args)?)),
         "tasks:delete" => Ok(IpcCommand::TasksDelete(decode_args(method, args)?)),
@@ -89,6 +91,15 @@ fn parse_ipc_command(method: &str, args: Value) -> Result<IpcCommand, String> {
         "state:apply-sync" => Ok(IpcCommand::StateApplySync(decode_args(method, args)?)),
         other => Err(format!("unknown IPC method '{other}'")),
     }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+pub enum ProjectEdit {
+    Create { name: String },
+    Select { id: String },
+    AddList { name: String },
+    Move { task: String, project: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -318,6 +329,8 @@ pub struct ApplySyncedStateArgs {
 pub enum IpcCommand {
     StateGet,
 
+    Project(ProjectEdit),
+    WindowBoard(bool),
     TasksAdd(AddTaskArgs),
     TasksUpdate(UpdateTaskArgs),
     TasksDelete(IdArg),
@@ -356,7 +369,7 @@ pub enum IpcCommand {
     AgentApi(AgentApiAction),
     SyncGetConfig,
     SyncSetConfig(SetSyncConfigArgs),
-    StateApplySync(ApplySyncedStateArgs),
+    StateApplySync(Box<ApplySyncedStateArgs>),
 }
 
 /// Side effects requested by pure domain transitions and executed by the platform shell.
