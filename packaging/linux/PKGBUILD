@@ -1,0 +1,46 @@
+# Maintainer: Focused Contributors
+# Build & install on Arch Linux / Omarchy from a local checkout:
+#   cd packaging/linux && makepkg -si
+
+pkgname=focused
+pkgver=2.3.2
+pkgrel=1
+pkgdesc="Lightweight native always-on-top checklist, focus timer, distraction guard, and cloud sync"
+arch=('x86_64' 'aarch64')
+url="https://github.com/christianwdev/focused"
+license=('MIT')
+depends=(
+  'gtk3'
+  'webkit2gtk-4.1'
+  'libayatana-appindicator'
+)
+makedepends=(
+  'rust'
+  'cargo'
+  'bun'
+  'pkgconf'
+)
+optdepends=(
+  'polkit: system-wide /etc/hosts site blocking via pkexec'
+  'hyprland: native active-window Tab Guard and floating mini-drawer placement'
+  'libnotify: desktop error notifications'
+)
+
+build() {
+  local repo_root
+  repo_root="$(cd "$startdir/../.." && pwd)"
+  cd "$repo_root"
+  bun install --frozen-lockfile
+  bun run build:renderer
+  cd src-rust
+  cargo build --release --locked
+}
+
+package() {
+  local repo_root
+  repo_root="$(cd "$startdir/../.." && pwd)"
+  install -Dm755 "$repo_root/src-rust/target/release/focused" "$pkgdir/usr/bin/focused"
+  install -Dm644 "$repo_root/packaging/linux/focused.desktop" "$pkgdir/usr/share/applications/focused.desktop"
+  install -Dm644 "$repo_root/packaging/linux/hyprland-omarchy.conf" "$pkgdir/usr/share/doc/focused/hyprland-omarchy.conf"
+  install -Dm644 "$repo_root/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

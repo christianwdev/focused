@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Focused
+Comment=Lightweight always-on-top checklist, focus timer, distraction guard, and cloud sync
+Exec=focused
+Icon=focused
+Terminal=false
+Categories=Utility;Office;ProjectManagement;
+StartupWMClass=dev.christianw.focused

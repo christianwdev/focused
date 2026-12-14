@@ -53,11 +53,11 @@ export function HostsFooterStrip({
             <ShieldCheck size={13} color="var(--mint)" />
             <div className="guard-strip-text">
               <span className="guard-strip-title">
-                {hostsSynced ? 'Windows blocking enabled' : 'Block across Windows'}
+                {hostsSynced ? 'System-wide blocking enabled' : 'Block system-wide'}
               </span>
               <span className="guard-strip-sub">
                 {hostsSynced
-                  ? 'Blocked sites synced to Windows hosts'
+                  ? 'Blocked sites synced to OS hosts file'
                   : 'Optional hosts file sync requires admin approval.'}
               </span>
             </div>
@@ -68,7 +68,7 @@ export function HostsFooterStrip({
               type="button"
               className={`guard-mini-btn ${hostsSynced ? 'synced' : ''}`}
               disabled={syncingHosts || enabledSitesCount === 0}
-              title="Write enabled sites to Windows hosts file for full OS-level network blocking (prompts UAC)"
+              title="Write enabled sites to the system hosts file for full OS-level network blocking"
               onClick={() => handleSync('apply')}
             >
               <HostsActionIcon syncing={syncingHosts} synced={hostsSynced} />
@@ -79,7 +79,7 @@ export function HostsFooterStrip({
                 type="button"
                 className="guard-mini-btn danger"
                 disabled={syncingHosts}
-                title="Remove Focused entries from Windows hosts file"
+                title="Remove Focused entries from the system hosts file"
                 onClick={() => handleSync('clear')}
               >
                 Clear

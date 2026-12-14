@@ -1,3 +1,4 @@
+use crate::UserEvent;
 use focused::domain::geometry::{PixelRect, WorkArea};
 use focused::domain::guard::GuardExecutor;
 use focused::domain::models::RunningProcessInfo;
@@ -8,8 +9,12 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use tao::event_loop::{EventLoopBuilder, EventLoopProxy};
+use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
+use tao::window::{Icon as TaoIcon, Window, WindowBuilder};
+use wry::{WebView, WebViewBuilder};
 
 use windows_sys::Win32::Foundation::{
     CloseHandle, GetLastError, BOOL, ERROR_ALREADY_EXISTS, HWND, INVALID_HANDLE_VALUE, LPARAM,
@@ -32,22 +37,83 @@ use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 use windows_sys::Win32::System::Threading::{
     CreateMutexW, OpenProcess, TerminateProcess, PROCESS_TERMINATE,
 };
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    RegisterHotKey, ReleaseCapture, MOD_CONTROL, MOD_SHIFT,
+};
 use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, FindWindowW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
+    EnumWindows, FindWindowW, GetForegroundWindow, GetMessageW, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, SetForegroundWindow,
     SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE,
-    HTCAPTION, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, LWA_ALPHA, SWP_ASYNCWINDOWPOS,
+    HTCAPTION, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, LWA_ALPHA, MSG, SWP_ASYNCWINDOWPOS,
     SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SWP_SHOWWINDOW, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, WM_NCLBUTTONDOWN, WS_EX_LAYERED,
+    SWP_SHOWWINDOW, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, WM_HOTKEY, WM_NCLBUTTONDOWN,
+    WS_EX_LAYERED,
 };
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+pub type GuardBackend = Win32GuardExecutor;
+
+pub fn new_guard_executor() -> GuardBackend {
+    Win32GuardExecutor
+}
+
+fn hwnd_of(window: &Window) -> HWND {
+    window.hwnd() as HWND
+}
+
+pub fn init_process() {
+    set_app_user_model_id("Focused.Desktop.App");
+}
+
+pub fn start_instance_listener(_proxy: EventLoopProxy<UserEvent>) {}
+
+pub fn configure_event_loop(_builder: &mut EventLoopBuilder<UserEvent>) {}
+
+pub fn configure_main_window_builder(
+    builder: WindowBuilder,
+    taskbar_icon: Option<TaoIcon>,
+) -> WindowBuilder {
+    builder
+        .with_undecorated_shadow(false)
+        .with_taskbar_icon(taskbar_icon)
+}
+
+pub fn configure_drawer_window_builder(builder: WindowBuilder, owner: &Window) -> WindowBuilder {
+    builder
+        .with_owner_window(owner.hwnd())
+        .with_undecorated_shadow(false)
+        .with_skip_taskbar(true)
+}
+
+pub fn build_platform_webview<'a>(builder: WebViewBuilder<'a>, window: &'a Window) -> WebView {
+    builder.build(window).expect("build webview")
+}
+
+pub fn app_url(mini_drawer: bool) -> &'static str {
+    if mini_drawer {
+        "http://focused.localhost/index.html?view=mini-drawer"
+    } else {
+        "http://focused.localhost/index.html"
+    }
+}
+
+#[cfg_attr(test, allow(dead_code))]
+pub fn data_file_path() -> PathBuf {
+    let base = std::env::var("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("."));
+    // Keep legacy `lockin-app` AppData directory so existing installs preserve tasks & stats.
+    base.join("lockin-app")
+        .join("data")
+        .join("lockin-data.json")
+}
+
 /// Use the native restore rectangle without reapplying Tao's cached styles.
 /// Rewriting the frameless window styles can leave a caption outline on the pill.
-pub fn set_maximized(hwnd: HWND, maximized: bool) {
+pub fn set_maximized(window: &Window, maximized: bool) {
+    let hwnd = hwnd_of(window);
     // SAFETY: The event loop owns this live main window.
     unsafe {
         ShowWindow(hwnd, if maximized { SW_MAXIMIZE } else { SW_RESTORE });
@@ -67,7 +133,7 @@ fn from_wide(buf: &[u16]) -> String {
 }
 
 /// Sets the Windows AppUserModelID so Taskbar grouping and OS metadata identify the app as Focused.
-pub fn set_app_user_model_id(app_id: &str) {
+fn set_app_user_model_id(app_id: &str) {
     let wide = to_wide(app_id);
     // SAFETY: `wide` is a valid null-terminated UTF-16 string that outlives the call.
     unsafe {
@@ -313,7 +379,8 @@ impl GuardExecutor for Win32GuardExecutor {
     }
 }
 
-pub fn set_window_opacity(hwnd: HWND, opacity: f64) {
+pub fn set_window_opacity(window: &Window, opacity: f64) {
+    let hwnd = hwnd_of(window);
     if hwnd.is_null() {
         return;
     }
@@ -337,7 +404,8 @@ pub fn set_window_opacity(hwnd: HWND, opacity: f64) {
     }
 }
 
-pub fn start_window_drag(hwnd: HWND) {
+pub fn start_window_drag(window: &Window) {
+    let hwnd = hwnd_of(window);
     if !hwnd.is_null() {
         // SAFETY: `hwnd` is our own live window handle; posting `WM_NCLBUTTONDOWN` with `HTCAPTION`
         // initiates native DWM dragging without blocking the message loop.
@@ -349,7 +417,7 @@ pub fn start_window_drag(hwnd: HWND) {
 }
 
 /// Returns the current physical window rect `(x, y, width, height)`.
-pub fn get_window_rect_px(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
+fn get_window_rect_px(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
     if hwnd.is_null() {
         return None;
     }
@@ -365,7 +433,7 @@ pub fn get_window_rect_px(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
 }
 
 /// Returns the taskbar-safe work area `(left, top, right, bottom)` of the monitor nearest `hwnd`.
-pub fn get_work_area_px(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
+fn get_work_area_px(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
     if hwnd.is_null() {
         return None;
     }
@@ -386,7 +454,8 @@ pub fn get_work_area_px(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
     }
 }
 
-pub fn get_window_and_work_area(hwnd: HWND) -> Option<(PixelRect, WorkArea)> {
+pub fn get_window_and_work_area(window: &Window) -> Option<(PixelRect, WorkArea)> {
+    let hwnd = hwnd_of(window);
     let (x, y, width, height) = get_window_rect_px(hwnd)?;
     let (left, top, right, bottom) = get_work_area_px(hwnd)?;
     Some((
@@ -405,38 +474,16 @@ pub fn get_window_and_work_area(hwnd: HWND) -> Option<(PixelRect, WorkArea)> {
     ))
 }
 
-/// Computes a top-left-anchored, taskbar-safe position ONLY if moving is required to keep
-/// the resized window inside the monitor work area.
-/// Returns `None` (`SWP_NOMOVE`) whenever `(cur_x, cur_y)` already fits — keeping Windows DWM's
-/// top-left DirectComposition swapchain origin locked so there is ZERO 1-frame jump/clip glitch.
-pub fn compute_top_left_safe_pos(hwnd: HWND, target_w: i32, target_h: i32) -> Option<(i32, i32)> {
-    let (cur_x, cur_y, _cur_w, _cur_h) = get_window_rect_px(hwnd)?;
-    let (wl, wt, wr, wb) = get_work_area_px(hwnd)?;
-
-    let pad = 8;
-    let max_x = (wr - target_w - pad).max(wl + pad);
-    let max_y = (wb - target_h - pad).max(wt + pad);
-    let clamped_x = cur_x.clamp(wl + pad, max_x);
-    let clamped_y = cur_y.clamp(wt + pad, max_y);
-
-    if clamped_x == cur_x && clamped_y == cur_y {
-        None
-    } else {
-        Some((clamped_x, clamped_y))
-    }
-}
-
 /// Tao reapplies cached visibility and extended styles on flag changes. The
 /// drawer is shown natively, so a full style update hides it and can also
 /// discard the opacity applied to WebView2. Only change the stacking order.
-pub fn set_pinned(window: &tao::window::Window, drawer: &tao::window::Window, pinned: bool) {
-    use tao::platform::windows::WindowExtWindows;
+pub fn set_pinned(window: &Window, drawer: &Window, pinned: bool) {
     let order = if pinned { HWND_TOPMOST } else { HWND_NOTOPMOST };
     for target in [window, drawer] {
         // SAFETY: These borrowed windows own their HWNDs on this event-loop thread.
         let ok = unsafe {
             SetWindowPos(
-                target.hwnd() as HWND,
+                hwnd_of(target),
                 order,
                 0,
                 0,
@@ -452,7 +499,15 @@ pub fn set_pinned(window: &tao::window::Window, drawer: &tao::window::Window, pi
 }
 
 /// Positions and reveals a floating popup window without stealing focus from the active app.
-pub fn show_popup_at(hwnd: HWND, x: i32, y: i32, physical_w: i32, physical_h: i32, topmost: bool) {
+pub fn show_popup_at(
+    drawer: &Window,
+    x: i32,
+    y: i32,
+    physical_w: i32,
+    physical_h: i32,
+    topmost: bool,
+) {
+    let hwnd = hwnd_of(drawer);
     if hwnd.is_null() || physical_w <= 0 || physical_h <= 0 {
         return;
     }
@@ -472,23 +527,22 @@ pub fn show_popup_at(hwnd: HWND, x: i32, y: i32, physical_w: i32, physical_h: i3
     }
 }
 
-pub fn hide_popup(hwnd: HWND) {
+pub fn hide_popup(drawer: &Window) {
     let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW;
     // SAFETY: The event loop owns this live drawer window.
     unsafe {
-        SetWindowPos(hwnd, std::ptr::null_mut(), 0, 0, 0, 0, flags);
+        SetWindowPos(hwnd_of(drawer), std::ptr::null_mut(), 0, 0, 0, 0, flags);
     }
 }
 
 /// A second launch can call ShowWindow directly while Tao still considers the
 /// main window hidden. In that case set_visible(false) skips the native call.
-pub fn hide_to_tray(window: &tao::window::Window) {
-    use tao::platform::windows::WindowExtWindows;
+pub fn hide_to_tray(window: &Window) {
     window.set_visible(false);
     if window.is_visible() {
         // SAFETY: The borrowed Tao window owns this HWND for the entire call.
         unsafe {
-            ShowWindow(window.hwnd() as HWND, SW_HIDE);
+            ShowWindow(hwnd_of(window), SW_HIDE);
         }
     }
 }
@@ -496,12 +550,13 @@ pub fn hide_to_tray(window: &tao::window::Window) {
 /// Performs a single non-blocking Win32 bounds update on a helper thread via `SWP_ASYNCWINDOWPOS`.
 /// All visual motion is performed on the GPU at native refresh rate (120/144Hz) inside our
 /// transparent WebView2 canvas so there is zero OS-window resize stutter or `tao` re-entrancy.
-pub fn set_window_bounds_async(
-    hwnd: HWND,
+pub fn set_window_bounds(
+    window: &Window,
     pos: Option<(i32, i32)>,
     physical_w: i32,
     physical_h: i32,
 ) {
+    let hwnd = hwnd_of(window);
     if hwnd.is_null() || physical_w <= 0 || physical_h <= 0 {
         return;
     }
@@ -530,6 +585,24 @@ pub fn set_window_bounds_async(
                 physical_h,
                 flags,
             );
+        }
+    });
+}
+
+pub fn spawn_hotkey_thread(proxy: EventLoopProxy<UserEvent>) {
+    std::thread::spawn(move || {
+        // SAFETY: `RegisterHotKey` and `GetMessageW` operate exclusively on this dedicated
+        // thread's message queue with a stack-allocated zero-initialized `MSG`.
+        unsafe {
+            // Ctrl + Shift + K (0x4B)
+            if RegisterHotKey(std::ptr::null_mut(), 1, MOD_CONTROL | MOD_SHIFT, 0x4B) != 0 {
+                let mut msg: MSG = std::mem::zeroed();
+                while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+                    if msg.message == WM_HOTKEY && msg.wParam == 1 {
+                        let _ = proxy.send_event(UserEvent::ToggleVisibility);
+                    }
+                }
+            }
         }
     });
 }

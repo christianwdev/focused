@@ -1,63 +1,62 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn main() {
-    eprintln!("Focused desktop binary targets Windows. Run `cargo test --lib` to test the cross-platform domain core.");
+    eprintln!("Focused desktop binary targets Windows, Linux, and macOS. Run `cargo test --lib` to test the cross-platform domain core.");
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod agent_api;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod bridge;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod platform;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod store;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod tray;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod updater;
-#[cfg(windows)]
-mod win32;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod window;
 #[cfg(all(windows, test))]
 mod window_smoke;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use bridge::{
     build_mini_drawer_webview, build_webview, handle_ipc_message, push_mini_drawer_state,
-    push_mini_placement, push_state_json_to_webview, resolve_ipc, ShellContext,
+    push_mini_placement, push_state_json_to_webview, push_window_opacity, resolve_ipc,
+    ShellContext,
 };
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use chrono::Utc;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use focused::domain::guard::{
     is_guard_engaged, is_strict_lock, tick_guard, tick_timer, GuardCooldowns,
 };
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use focused::domain::ipc::{dispatch_domain_command, IpcCommand, SideEffect};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use focused::domain::models::AppState;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use serde_json::json;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use std::time::Instant;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use tao::event::{Event, StartCause, WindowEvent};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use tray::TrayController;
-#[cfg(windows)]
-use win32::Win32GuardExecutor;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use window::{
-    build_main_window, build_mini_drawer_window, install_panic_hook, spawn_hotkey_thread,
-    spawn_ticker_thread, toggle_visibility, WindowGeometry,
+    build_main_window, build_mini_drawer_window, install_panic_hook, show_and_focus,
+    spawn_hotkey_thread, spawn_ticker_thread, toggle_visibility, WindowGeometry,
 };
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[derive(Debug)]
 pub enum UserEvent {
     Ipc {
@@ -72,6 +71,7 @@ pub enum UserEvent {
     HideMiniDrawer(u64),
     TimerTick,
     GuardTick,
+    ShowMainWindow,
     ToggleVisibility,
     TrayToggleVisible,
     TrayToggleCompact,
@@ -87,17 +87,17 @@ pub enum UserEvent {
     },
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub(crate) fn lock_state(state: &Arc<Mutex<AppState>>) -> MutexGuard<'_, AppState> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 fn main() {
     install_panic_hook();
-    win32::set_app_user_model_id("Focused.Desktop.App");
+    platform::init_process();
 
-    if !win32::acquire_single_instance_or_focus() {
+    if !platform::acquire_single_instance_or_focus() {
         return;
     }
 
@@ -105,13 +105,17 @@ fn main() {
         Ok(state) => state,
         Err(err) => {
             store::log_error("load_state", &err);
-            win32::show_load_error(&err);
+            platform::show_load_error(&err);
             return;
         }
     };
     let state = Arc::new(Mutex::new(initial));
-    let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+    let mut event_loop_builder = EventLoopBuilder::<UserEvent>::with_user_event();
+    platform::configure_event_loop(&mut event_loop_builder);
+    let event_loop = event_loop_builder.build();
     let proxy = event_loop.create_proxy();
+    platform::start_instance_listener(proxy.clone());
+
     let writes = proxy.clone();
     let mut agent_api = agent_api::AgentApi::new(47831, move |pending| {
         let _ = writes.send_event(UserEvent::AgentWrite(pending));
@@ -127,14 +131,15 @@ fn main() {
         )
     };
 
-    let (window, hwnd) =
-        build_main_window(&event_loop, init_mode, init_top, init_opacity, init_locked);
+    let window = build_main_window(&event_loop, init_mode, init_top, init_opacity, init_locked);
     let main_window_id = window.id();
     let webview = build_webview(&window, proxy.clone());
 
-    let (drawer_window, drawer_hwnd) =
-        build_mini_drawer_window(&window, &event_loop, init_top, init_opacity);
+    let drawer_window = build_mini_drawer_window(&window, &event_loop, init_top, init_opacity);
     let drawer_webview = build_mini_drawer_webview(&drawer_window, proxy.clone());
+
+    push_window_opacity(&webview, init_opacity);
+    push_window_opacity(&drawer_webview, init_opacity);
 
     window.set_visible(true);
     window.set_focus();
@@ -145,7 +150,7 @@ fn main() {
 
     let mut last_guard_instant = Instant::now();
     let mut guard_cooldowns = GuardCooldowns::new();
-    let mut guard_executor = Win32GuardExecutor;
+    let mut guard_executor = platform::new_guard_executor();
     let mut geometry = WindowGeometry::new();
     let mut updating = false;
 
@@ -163,12 +168,12 @@ fn main() {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                geometry.hide_mini_drawer_now(drawer_hwnd);
-                let dir = geometry.current_mini_direction(&window, hwnd);
+                geometry.hide_mini_drawer_now(&drawer_window);
+                let dir = geometry.current_mini_direction(&window);
                 push_mini_drawer_state(&webview, false, dir);
                 push_mini_drawer_state(&drawer_webview, false, dir);
                 if window_id == main_window_id {
-                    win32::hide_to_tray(&window);
+                    platform::hide_to_tray(&window);
                 }
             }
 
@@ -179,26 +184,28 @@ fn main() {
             } if window_id == main_window_id => {
                 let view_mode = lock_state(&state).settings.view_mode;
                 if geometry.is_mini_expanded() {
-                    geometry.hide_mini_drawer_now(drawer_hwnd);
-                    let dir = geometry.current_mini_direction(&window, hwnd);
+                    geometry.hide_mini_drawer_now(&drawer_window);
+                    let dir = geometry.current_mini_direction(&window);
                     push_mini_drawer_state(&webview, false, dir);
                     push_mini_drawer_state(&drawer_webview, false, dir);
                     push_mini_placement(&webview, dir);
-                } else if let Some(dir) =
-                    geometry.sync_moved_mini_direction(&window, hwnd, view_mode)
-                {
+                } else if let Some(dir) = geometry.sync_moved_mini_direction(&window, view_mode) {
                     push_mini_placement(&webview, dir);
                     push_mini_drawer_state(&drawer_webview, false, dir);
                 }
             }
 
             Event::UserEvent(UserEvent::HideMiniDrawer(gen)) => {
-                geometry.finish_delayed_hide(gen, drawer_hwnd);
+                geometry.finish_delayed_hide(gen, &drawer_window);
+            }
+
+            Event::UserEvent(UserEvent::ShowMainWindow) => {
+                show_and_focus(&window);
             }
 
             Event::UserEvent(UserEvent::ToggleVisibility | UserEvent::TrayToggleVisible) => {
-                geometry.hide_mini_drawer_now(drawer_hwnd);
-                let dir = geometry.current_mini_direction(&window, hwnd);
+                geometry.hide_mini_drawer_now(&drawer_window);
+                let dir = geometry.current_mini_direction(&window);
                 push_mini_drawer_state(&webview, false, dir);
                 push_mini_drawer_state(&drawer_webview, false, dir);
                 toggle_visibility(&window);
@@ -209,8 +216,8 @@ fn main() {
                     let mut s = lock_state(&state);
                     let next_mode = s.settings.view_mode.toggled();
                     s.settings.view_mode = next_mode;
-                    geometry.apply_mode(&window, hwnd, drawer_hwnd, next_mode);
-                    let dir = geometry.current_mini_direction(&window, hwnd);
+                    geometry.apply_mode(&window, &drawer_window, next_mode);
+                    let dir = geometry.current_mini_direction(&window);
                     store::save_state(&s);
                     (
                         serde_json::to_string(&*s).ok(),
@@ -235,7 +242,7 @@ fn main() {
                     store::save_state(&s);
                     (s.settings.always_on_top, serde_json::to_string(&*s).ok())
                 };
-                win32::set_pinned(&window, &drawer_window, top);
+                platform::set_pinned(&window, &drawer_window, top);
                 if let Some(json_str) = state_json {
                     push_state_json_to_webview(&webview, &json_str);
                     push_state_json_to_webview(&drawer_webview, &json_str);
@@ -273,7 +280,7 @@ fn main() {
             Event::UserEvent(UserEvent::TrayQuit) => {
                 let s = lock_state(&state);
                 if !is_strict_lock(&s) {
-                    geometry.hide_mini_drawer_now(drawer_hwnd);
+                    geometry.hide_mini_drawer_now(&drawer_window);
                     store::save_state(&s);
                     *control_flow = ControlFlow::Exit;
                 }
@@ -368,7 +375,7 @@ fn main() {
                 if let Err(error) = approval {
                     resolve_ipc(&webview, req_id, &json!({ "error": error }));
                 } else {
-                    geometry.hide_mini_drawer_now(drawer_hwnd);
+                    geometry.hide_mini_drawer_now(&drawer_window);
                     *control_flow = ControlFlow::Exit;
                 }
             }
@@ -392,10 +399,8 @@ fn main() {
                     agent_api: &mut agent_api,
                     state: &state,
                     window: &window,
-                    hwnd,
                     webview: &webview,
                     drawer_window: &drawer_window,
-                    drawer_hwnd,
                     drawer_webview: &drawer_webview,
                     caller_webview,
                     tray_ctrl: &mut tray_ctrl,

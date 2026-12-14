@@ -1,6 +1,6 @@
 # Focused
 
-Lightweight native Windows desktop app for always-on-top task checklists, focus timers, distraction blocking, and multi-device cloud sync — built with a pure **Rust** domain core (`#![forbid(unsafe_code)]`), a thin native Windows shell (**`tao` + `wry` + `tray-icon` + `windows-sys`**), and an embedded **React + TypeScript + Vite** frontend.
+Lightweight native desktop app for Windows, Linux (including Omarchy / Hyprland), and macOS for always-on-top task checklists, focus timers, distraction blocking, and multi-device cloud sync — built with a pure **Rust** domain core (`#![forbid(unsafe_code)]`), a thin native shell (**`tao` + `wry` + `tray-icon`**), and an embedded **React + TypeScript + Vite** frontend.
 
 ## Install on Windows
 
@@ -11,6 +11,37 @@ Open **FocusedSetup.exe** and choose **Install**. Setup installs the app for you
 Starting with 2.3.2, choose **Settings → Preferences → Updates → Check now**, then **Update & restart**. Focused downloads the installer, saves your work, installs silently and reopens. Windows stays running.
 
 **Upgrading from 2.3.1 or earlier?** Use the installer above once. Quit Focused from the system tray and run the downloaded file. Your tasks and settings stay in place.
+
+## Install on Linux (Omarchy / Arch / Ubuntu) & macOS
+
+### Omarchy / Arch Linux (Hyprland)
+
+```bash
+# Install runtime + build deps (or build directly with makepkg)
+sudo pacman -S --needed gtk3 webkit2gtk-4.1 libayatana-appindicator rust bun pkgconf
+
+# Option A: Build & install as a pacman package
+cd packaging/linux && makepkg -si
+
+# Option B: Build locally without installing system-wide
+./scripts/build-unix.sh
+./src-rust/target/release/focused
+```
+
+To float, pin, and toggle Focused cleanly on **Omarchy / Hyprland**, source [`packaging/linux/hyprland-omarchy.conf`](./packaging/linux/hyprland-omarchy.conf) from your `~/.config/hypr/hyprland.conf` (or copy its rules into `~/.config/hypr/windows.conf`). On Hyprland, Focused uses the Hyprland IPC socket for Browser Tab Guard, Open Apps scanning, and floating mini-drawer placement, and supports `focused --toggle` / `focused --compact` over its single-instance Unix socket.
+
+### Ubuntu / Debian & macOS
+
+```bash
+# Ubuntu / Debian dependencies
+sudo apt install pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+
+# Build on Linux or macOS
+./scripts/build-unix.sh
+./src-rust/target/release/focused
+```
+
+Data is stored in `$XDG_DATA_HOME/lockin-app/data` (Linux) or `~/Library/Application Support/lockin-app/data` (macOS) with full Cloud Sync compatibility across Windows, Linux, and macOS.
 
 ## Features
 

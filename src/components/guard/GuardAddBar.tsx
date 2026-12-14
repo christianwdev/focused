@@ -101,7 +101,7 @@ export function GuardAddBar({
     try {
       setRunningApps(await onGetRunningApps());
     } catch {
-      onError('Could not scan running Windows apps.');
+      onError('Could not scan running apps.');
     } finally {
       setScanning(false);
     }
@@ -163,7 +163,7 @@ export function GuardAddBar({
             <button
               type="button"
               className={`guard-mini-btn ${openAppsOpen ? 'active' : ''}`}
-              title="Pick from currently open Windows apps"
+              title="Pick from currently open apps"
               onClick={async () => {
                 const next = !openAppsOpen;
                 setOpenAppsOpen(next);

@@ -11,10 +11,21 @@ concurrency:
 
 jobs:
   frontend-and-core:
-    name: TypeScript + Rust Core (Linux)
+    name: TypeScript + Linux Native Binary
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install Linux GTK and WebKitGTK build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            xvfb \
+            dbus-x11
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -41,13 +52,94 @@ jobs:
         working-directory: src-rust
         run: cargo fmt --check
 
-      - name: Clippy (platform-agnostic core & tests)
+      - name: Clippy (all Linux targets)
         working-directory: src-rust
-        run: cargo clippy --lib --tests -- -D warnings
+        run: cargo clippy --all-targets -- -D warnings
 
-      - name: Run domain integration, property, and simulation tests
+      - name: Run Rust domain and Linux tests
         working-directory: src-rust
-        run: cargo test --lib --tests
+        run: cargo test
+
+      - name: Build Linux release binary
+        working-directory: src-rust
+        run: cargo build --release
+
+      - name: Smoke test Linux binary under Xvfb
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          tmp_home="$(mktemp -d)"
+          trap 'rm -rf "$tmp_home"' EXIT
+          export XDG_DATA_HOME="$tmp_home/data"
+          export XDG_RUNTIME_DIR="$tmp_home/runtime"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          export WEBKIT_DISABLE_DMABUF_RENDERER=1
+          export WEBKIT_DISABLE_COMPOSITING_MODE=1
+
+          xvfb-run -a dbus-run-session -- bash -c '
+            set -euo pipefail
+            ./src-rust/target/release/focused &
+            app_pid=$!
+            trap "kill $app_pid 2>/dev/null || true; wait $app_pid 2>/dev/null || true" EXIT
+
+            for _ in $(seq 1 40); do
+              if [ -S "$XDG_RUNTIME_DIR/focused.sock" ] && [ -f "$XDG_DATA_HOME/lockin-app/data/lockin-data.json" ]; then
+                break
+              fi
+              sleep 0.25
+            done
+
+            test -S "$XDG_RUNTIME_DIR/focused.sock"
+            mode="$(stat -c %a "$XDG_RUNTIME_DIR/focused.sock")"
+            test "$mode" = "600"
+            test -f "$XDG_DATA_HOME/lockin-app/data/lockin-data.json"
+            kill -0 "$app_pid"
+
+            # Verify single-instance CLI commands exit immediately via the Unix socket.
+            timeout 5 ./src-rust/target/release/focused --toggle
+            timeout 5 ./src-rust/target/release/focused --compact
+            kill -0 "$app_pid"
+          '
+
+  macos-native:
+    name: macOS Native Binary
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install and build renderer
+        run: |
+          bun install --frozen-lockfile
+          bun run build:renderer
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-rust
+
+      - name: Check Rust formatting
+        working-directory: src-rust
+        run: cargo fmt --check
+
+      - name: Lint all macOS targets
+        working-directory: src-rust
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run Rust tests
+        working-directory: src-rust
+        run: cargo test
+
+      - name: Build macOS release binary
+        working-directory: src-rust
+        run: cargo build --release
 
   windows-native:
     name: Windows Native Binary

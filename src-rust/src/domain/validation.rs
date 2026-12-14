@@ -1,6 +1,6 @@
 use crate::domain::models::GuardedSite;
 
-/// Critical Windows system, shell, runtime, and anti-cheat processes that Focused MUST NEVER
+/// Critical system, shell, compositor, runtime, and anti-cheat processes that Focused MUST NEVER
 /// accept as a block target or terminate.
 pub const PROTECTED_PROCESSES: &[&str] = &[
     "system",
@@ -39,6 +39,52 @@ pub const PROTECTED_PROCESSES: &[&str] = &[
     "vgk.sys",
     "valorant-win64-shipping.exe",
     "league of legends.exe",
+    // Linux / Wayland / Hyprland / X11 core system & desktop processes
+    "init",
+    "systemd",
+    "systemd-journald",
+    "systemd-logind",
+    "systemd-udevd",
+    "dbus-daemon",
+    "dbus-broker",
+    "polkitd",
+    "pipewire",
+    "wireplumber",
+    "hyprland",
+    "waybar",
+    "sway",
+    "kwin_wayland",
+    "kwin_x11",
+    "gnome-shell",
+    "mutter",
+    "xorg",
+    "xwayland",
+    "sshd",
+    "login",
+    "sudo",
+    "su",
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "kitty",
+    "alacritty",
+    "ghostty",
+    "foot",
+    "wezterm-gui",
+    "focused",
+    "webkitwebprocess",
+    "webkitnetworkprocess",
+    // macOS core system processes
+    "launchd",
+    "kernel_task",
+    "windowserver",
+    "loginwindow",
+    "dock",
+    "finder",
+    "systemuiserver",
+    "cfprefsd",
+    "coreaudiod",
 ];
 
 pub const BROWSER_PROCESSES: &[&str] = &[
@@ -54,6 +100,30 @@ pub const BROWSER_PROCESSES: &[&str] = &[
     "waterfox.exe",
     "thorium.exe",
     "chromium.exe",
+    // Linux & macOS browser process names / window classes
+    "chrome",
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "msedge",
+    "microsoft-edge",
+    "microsoft edge",
+    "brave",
+    "brave-browser",
+    "firefox",
+    "firefox-esr",
+    "librewolf",
+    "opera",
+    "opera_gx",
+    "vivaldi",
+    "vivaldi-bin",
+    "arc",
+    "zen",
+    "zen-bin",
+    "waterfox",
+    "thorium",
+    "safari",
+    "helium",
 ];
 
 const RIOT_LAUNCHER_PROCESSES: &[&str] = &[
@@ -80,7 +150,12 @@ pub fn builtin_skip_if_running(process_name: &str) -> &'static [&'static str] {
 #[must_use]
 pub fn is_protected(proc_name: &str) -> bool {
     let lower = proc_name.trim().to_lowercase();
-    PROTECTED_PROCESSES.contains(&lower.as_str())
+    if PROTECTED_PROCESSES.contains(&lower.as_str()) {
+        return true;
+    }
+    lower
+        .strip_suffix(".exe")
+        .is_some_and(|stem| PROTECTED_PROCESSES.contains(&stem))
 }
 
 #[must_use]
@@ -103,19 +178,19 @@ pub fn normalize_process_name(raw: &str) -> String {
 pub fn validate_process_name(raw: &str) -> Result<String, String> {
     let norm = normalize_process_name(raw);
     if norm.len() < 5 || norm.len() > 85 {
-        return Err("Enter a valid Windows executable like discord.exe or steam.exe.".into());
+        return Err("Enter a valid app process name like discord or steam.".into());
     }
     let stem = norm.strip_suffix(".exe").unwrap_or("");
     if stem.is_empty() || stem.starts_with('.') || stem.ends_with('.') {
-        return Err("Enter a valid Windows executable like discord.exe or steam.exe.".into());
+        return Err("Enter a valid app process name like discord or steam.".into());
     }
     let valid_chars = norm
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ' '));
     if !valid_chars || !norm.ends_with(".exe") {
-        return Err("Enter a valid Windows executable like discord.exe or steam.exe.".into());
+        return Err("Enter a valid app process name like discord or steam.".into());
     }
-    // Check both normalized and un-suffixed forms (e.g. "system" / "vgk.sys") against protection.
+    // Check both normalized and un-suffixed forms (e.g. "system" / "vgk.sys" / "hyprland") against protection.
     let raw_trimmed = raw
         .trim()
         .trim_matches(|c| c == '"' || c == '\'')
@@ -187,8 +262,13 @@ pub struct ForegroundWindow {
 
 #[must_use]
 pub fn is_browser_process(process_name: &str) -> bool {
-    let lower = process_name.to_lowercase();
-    BROWSER_PROCESSES.contains(&lower.as_str())
+    let lower = process_name.trim().to_lowercase();
+    if BROWSER_PROCESSES.contains(&lower.as_str()) {
+        return true;
+    }
+    lower
+        .strip_suffix(".exe")
+        .is_some_and(|stem| BROWSER_PROCESSES.contains(&stem))
 }
 
 #[must_use]

@@ -43,8 +43,8 @@ export function PreferencesPanel({
 
           <div className="prefs-row">
             <div>
-              <div className="prefs-row-title">Start with Windows</div>
-              <div className="prefs-row-sub">Auto-open when signing into Windows</div>
+              <div className="prefs-row-title">Launch at login</div>
+              <div className="prefs-row-sub">Auto-open when signing into your desktop</div>
             </div>
             <button
               type="button"

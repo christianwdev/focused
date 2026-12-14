@@ -19,7 +19,7 @@ export function OpenAppsPopover({
   return (
     <div className="guard-picker-popover">
       <div className="guard-picker-head">
-        <span>Running Windows Apps</span>
+        <span>Running Apps</span>
         <div className="guard-picker-actions">
           <button
             type="button"
@@ -63,7 +63,7 @@ export function OpenAppsPopover({
         </div>
       ) : (
         <div className="guard-drawer-empty">
-          {scanning ? 'Scanning open Windows apps...' : 'All open apps are already added.'}
+          {scanning ? 'Scanning open apps...' : 'All open apps are already added.'}
         </div>
       )}
     </div>
