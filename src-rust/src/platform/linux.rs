@@ -1,4 +1,7 @@
-use crate::platform::{build_unix_hosts_content, sanitize_hosts_domains, unix_common};
+use crate::platform::{
+    build_unix_hosts_content, parse_hyprland_active_window_json,
+    parse_hyprland_window_and_work_area_json, sanitize_hosts_domains, unix_common,
+};
 use crate::UserEvent;
 use focused::domain::geometry::{PixelRect, WorkArea};
 use focused::domain::guard::GuardExecutor;
@@ -10,7 +13,7 @@ use std::io::{Read, Write};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 use tao::dpi::{PhysicalPosition, PhysicalSize};
 use tao::event_loop::{EventLoopBuilder, EventLoopProxy};
@@ -207,6 +210,30 @@ pub fn terminate_process_by_name(target: &str) -> bool {
     killed_any
 }
 
+fn is_background_linux_daemon(name: &str) -> bool {
+    const PREFIXES: &[&str] = &[
+        "gvfs",
+        "xdg-",
+        "at-spi",
+        "ibus",
+        "fcitx",
+        "systemd",
+        "dbus",
+        "pipewire",
+        "wireplumber",
+        "polkit",
+        "gnome-",
+        "kde",
+        "kworker",
+        "portal",
+        "gpg-agent",
+        "ssh-agent",
+        "dconf-",
+        "pulseaudio",
+    ];
+    PREFIXES.iter().any(|p| name.starts_with(p))
+}
+
 fn list_hyprland_visible_apps() -> Option<Vec<RunningProcessInfo>> {
     let raw = hyprland_request("j/clients")?;
     let clients: Vec<Value> = serde_json::from_str(&raw).ok()?;
@@ -265,7 +292,7 @@ pub fn list_visible_apps() -> Vec<RunningProcessInfo> {
         let Some(name) = names.first() else {
             continue;
         };
-        if is_protected(name) || found.contains_key(name) {
+        if is_protected(name) || is_background_linux_daemon(name) || found.contains_key(name) {
             continue;
         }
         found.insert(
@@ -284,12 +311,7 @@ pub fn list_visible_apps() -> Vec<RunningProcessInfo> {
 
 fn hyprland_foreground_window() -> Option<ForegroundWindow> {
     let raw = hyprland_request("j/activewindow")?;
-    let win: Value = serde_json::from_str(&raw).ok()?;
-    let addr_str = win["address"].as_str()?;
-    let handle = usize::from_str_radix(addr_str.trim_start_matches("0x"), 16).ok()?;
-    let title = win["title"].as_str().unwrap_or("").to_string();
-    let pid = win["pid"].as_u64().unwrap_or(0) as u32;
-    let class = win["class"].as_str().unwrap_or("").to_lowercase();
+    let (handle, pid, class, title) = parse_hyprland_active_window_json(&raw)?;
     let process_name = if pid > 0 {
         proc_names_for_pid(pid)
             .into_iter()
@@ -343,60 +365,11 @@ pub fn start_window_drag(_window: &Window) {}
 fn hyprland_window_and_work_area() -> Option<(PixelRect, WorkArea)> {
     let clients_raw = hyprland_request("j/clients")?;
     let monitors_raw = hyprland_request("j/monitors")?;
-    let clients: Vec<Value> = serde_json::from_str(&clients_raw).ok()?;
-    let monitors: Vec<Value> = serde_json::from_str(&monitors_raw).ok()?;
-    let my_pid = std::process::id() as u64;
-    let me = clients
-        .iter()
-        .find(|c| c["pid"].as_u64() == Some(my_pid) && c["title"].as_str() == Some("Focused"))?;
-    let at = me["at"].as_array()?;
-    let size = me["size"].as_array()?;
-    let mon_id = me["monitor"].as_i64()?;
-    let mon = monitors.iter().find(|m| m["id"].as_i64() == Some(mon_id))?;
-
-    let scale = mon["scale"].as_f64().unwrap_or(1.0).max(0.5);
-    let to_px = |v: f64| (v * scale).round() as i32;
-
-    let rect = PixelRect {
-        x: to_px(at.first()?.as_f64()?),
-        y: to_px(at.get(1)?.as_f64()?),
-        width: to_px(size.first()?.as_f64()?),
-        height: to_px(size.get(1)?.as_f64()?),
-    };
-
-    let mx = to_px(mon["x"].as_f64().unwrap_or(0.0));
-    let my = to_px(mon["y"].as_f64().unwrap_or(0.0));
-    let mw = mon["width"].as_i64().unwrap_or(1920) as i32;
-    let mh = mon["height"].as_i64().unwrap_or(1080) as i32;
-    let reserved = mon["reserved"].as_array();
-    let r_left = reserved
-        .and_then(|a| a.first())
-        .and_then(Value::as_f64)
-        .map(to_px)
-        .unwrap_or(0);
-    let r_top = reserved
-        .and_then(|a| a.get(1))
-        .and_then(Value::as_f64)
-        .map(to_px)
-        .unwrap_or(0);
-    let r_right = reserved
-        .and_then(|a| a.get(2))
-        .and_then(Value::as_f64)
-        .map(to_px)
-        .unwrap_or(0);
-    let r_bottom = reserved
-        .and_then(|a| a.get(3))
-        .and_then(Value::as_f64)
-        .map(to_px)
-        .unwrap_or(0);
-
-    let work = WorkArea {
-        left: mx + r_left,
-        top: my + r_top,
-        right: mx + mw - r_right,
-        bottom: my + mh - r_bottom,
-    };
-    Some((rect, work))
+    parse_hyprland_window_and_work_area_json(
+        &clients_raw,
+        &monitors_raw,
+        u64::from(std::process::id()),
+    )
 }
 
 pub fn get_window_and_work_area(window: &Window) -> Option<(PixelRect, WorkArea)> {
@@ -431,9 +404,13 @@ pub fn show_popup_at(
         let scale = drawer.scale_factor().max(0.5);
         let lx = (f64::from(x) / scale).round() as i32;
         let ly = (f64::from(y) / scale).round() as i32;
-        let _ = hyprland_request(&format!(
-            "dispatch movewindowpixel exact {lx} {ly},title:^Focused Drawer$"
-        ));
+        let move_cmd = format!("dispatch movewindowpixel exact {lx} {ly},title:^Focused Drawer$");
+        let _ = hyprland_request(&move_cmd);
+        // Re-apply once GTK/Wayland finishes mapping the newly shown surface.
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(25));
+            let _ = hyprland_request(&move_cmd);
+        });
     }
 }
 
@@ -504,31 +481,31 @@ pub fn open_data_folder(file_path: &Path) {
     let _ = Command::new("xdg-open").arg(target).spawn();
 }
 
-/// Syncs enabled site domains into `/etc/hosts` via `pkexec` (polkit).
+/// Syncs enabled site domains into `/etc/hosts` via `pkexec` (polkit) by streaming content over
+/// stdin into a root-owned temp file in `/etc` and atomically swapping it into place.
 pub fn sync_hosts_file(domains: &[String]) -> Result<String, String> {
     let safe_domains = sanitize_hosts_domains(domains);
     let existing = std::fs::read_to_string("/etc/hosts").unwrap_or_default();
     let final_content = build_unix_hosts_content(&existing, &safe_domains);
 
-    let tmp_file = std::env::temp_dir().join(format!(
-        "focused-hosts-{}.tmp",
-        chrono::Utc::now().timestamp_millis()
-    ));
-    std::fs::write(&tmp_file, final_content).map_err(|e| e.to_string())?;
-
-    let status = Command::new("pkexec")
+    let mut child = Command::new("pkexec")
         .args([
             "sh",
             "-c",
-            "cp \"$1\" /etc/hosts && chmod 644 /etc/hosts",
-            "focused-hosts",
+            "tmp=$(mktemp /etc/.focused-hosts.XXXXXX) || exit 1; trap 'rm -f \"$tmp\"' EXIT; cat > \"$tmp\" && chmod 644 \"$tmp\" && mv -f \"$tmp\" /etc/hosts",
         ])
-        .arg(&tmp_file)
-        .status();
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|_| {
+            "Could not run pkexec to update /etc/hosts. Install polkit or sync /etc/hosts manually."
+                .to_string()
+        })?;
 
-    let _ = std::fs::remove_file(&tmp_file);
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(final_content.as_bytes());
+    }
 
-    match status {
+    match child.wait() {
         Ok(exit) if exit.success() => {
             let _ = Command::new("resolvectl").arg("flush-caches").status();
             if safe_domains.is_empty() {
@@ -540,13 +517,31 @@ pub fn sync_hosts_file(domains: &[String]) -> Result<String, String> {
                 ))
             }
         }
-        Ok(_) => Err(
+        _ => Err(
             "Admin prompt cancelled or polkit unavailable. Tab Guard is still active with zero admin rights."
                 .into(),
         ),
-        Err(_) => Err(
-            "Could not run pkexec to update /etc/hosts. Install polkit or sync /etc/hosts manually."
-                .into(),
-        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn proc_scanner_finds_current_process_and_refuses_protected_termination() {
+        let running = get_running_process_names();
+        let my_names = proc_names_for_pid(std::process::id());
+        assert!(!my_names.is_empty());
+        for name in my_names {
+            assert!(running.contains(&name), "expected {name} in running set");
+            assert!(
+                running.contains(&format!("{name}.exe")),
+                "expected {name}.exe alias in running set"
+            );
+        }
+        assert!(!terminate_process_by_name("systemd"));
+        assert!(!terminate_process_by_name("hyprland"));
+        assert!(!terminate_process_by_name("focused"));
     }
 }

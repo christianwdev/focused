@@ -5,11 +5,15 @@ use focused::domain::guard::GuardExecutor;
 use focused::domain::models::RunningProcessInfo;
 use focused::domain::validation::{is_protected, ForegroundWindow};
 use std::collections::{HashMap, HashSet};
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use tao::dpi::{PhysicalPosition, PhysicalSize};
 use tao::event_loop::{EventLoopBuilder, EventLoopProxy};
 use tao::window::{Icon as TaoIcon, Window, WindowBuilder};
+use uuid::Uuid;
 use wry::{WebView, WebViewBuilder};
 
 pub type GuardBackend = MacOsGuardExecutor;
@@ -65,16 +69,11 @@ pub fn data_file_path() -> PathBuf {
 }
 
 fn instance_socket_path() -> PathBuf {
-    std::env::var_os("HOME")
-        .filter(|v| !v.is_empty())
-        .map(|home| {
-            PathBuf::from(home)
-                .join("Library")
-                .join("Caches")
-                .join("lockin-app")
-                .join("focused.sock")
-        })
-        .unwrap_or_else(|| std::env::temp_dir().join("focused.sock"))
+    // macOS $TMPDIR is per-user (mode 0700) and short enough to stay within SUN_LEN (104 bytes).
+    if let Some(tmp) = std::env::var_os("TMPDIR").filter(|v| !v.is_empty()) {
+        return PathBuf::from(tmp).join("focused.sock");
+    }
+    std::env::temp_dir().join("focused.sock")
 }
 
 pub fn acquire_single_instance_or_focus() -> bool {
@@ -154,13 +153,13 @@ pub fn terminate_process_by_name(target: &str) -> bool {
 
 pub fn list_visible_apps() -> Vec<RunningProcessInfo> {
     let mut found: HashMap<String, RunningProcessInfo> = HashMap::new();
-    let script = r#"tell application "System Events" to get {name, unix id} of every application process whose background only is false"#;
+    let script = r#"tell application "System Events" to get name of every application process whose background only is false"#;
     if let Ok(output) = Command::new("osascript").args(["-e", script]).output() {
         if output.status.success() {
             let text = String::from_utf8_lossy(&output.stdout);
             for raw in text.split(',') {
                 let name = raw.trim();
-                if name.is_empty() || name.chars().all(|c| c.is_ascii_digit()) {
+                if name.is_empty() {
                     continue;
                 }
                 let lower = name.to_lowercase();
@@ -209,7 +208,7 @@ tell application "System Events"
   try
     set winTitle to name of front window of frontApp
   end try
-  return (appPid as text) & "\t" & appName & "\t" & winTitle
+  return (appPid as text) & tab & appName & tab & winTitle
 end tell
 "#;
     let output = Command::new("osascript")
@@ -376,21 +375,32 @@ pub fn open_data_folder(file_path: &Path) {
     let _ = Command::new("open").arg("-R").arg(file_path).spawn();
 }
 
-/// Syncs enabled site domains into `/etc/hosts` via macOS administrator prompt.
+/// Syncs enabled site domains into `/etc/hosts` via macOS administrator prompt using a private
+/// 0600 staging file and an atomic swap inside `/etc`.
 pub fn sync_hosts_file(domains: &[String]) -> Result<String, String> {
     let safe_domains = sanitize_hosts_domains(domains);
     let existing = std::fs::read_to_string("/etc/hosts").unwrap_or_default();
     let final_content = build_unix_hosts_content(&existing, &safe_domains);
 
-    let tmp_file = std::env::temp_dir().join(format!(
-        "focused-hosts-{}.tmp",
-        chrono::Utc::now().timestamp_millis()
-    ));
-    std::fs::write(&tmp_file, final_content).map_err(|e| e.to_string())?;
+    let staging_dir = crate::store::data_file_path()
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(std::env::temp_dir);
+    let _ = std::fs::create_dir_all(&staging_dir);
+    let tmp_file = staging_dir.join(format!("focused-hosts-{}.tmp", Uuid::new_v4()));
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&tmp_file)
+        .map_err(|e| e.to_string())?;
+    file.write_all(final_content.as_bytes())
+        .map_err(|e| e.to_string())?;
+    drop(file);
 
     let tmp_escaped = tmp_file.display().to_string().replace('\'', "'\\''");
     let shell_cmd = format!(
-        "cp '{tmp_escaped}' /etc/hosts && chmod 644 /etc/hosts && dscacheutil -flushcache && killall -HUP mDNSResponder"
+        "t=$(mktemp /etc/.focused-hosts.XXXXXX) && cp '{tmp_escaped}' \"$t\" && chmod 644 \"$t\" && mv -f \"$t\" /etc/hosts && dscacheutil -flushcache && killall -HUP mDNSResponder"
     );
     let applescript = format!(
         "do shell script \"{}\" with administrator privileges",

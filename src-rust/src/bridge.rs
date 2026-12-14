@@ -185,7 +185,9 @@ pub fn push_window_opacity(_webview: &WebView, _opacity: f64) {}
 #[cfg(not(windows))]
 pub fn push_window_opacity(webview: &WebView, opacity: f64) {
     let clamped = opacity.clamp(0.75, 1.0);
-    let js = format!("document.documentElement.style.opacity = '{clamped:.3}';");
+    let js = format!(
+        "(function(o){{ if (document.documentElement) document.documentElement.style.opacity = o; }})('{clamped:.3}');"
+    );
     let _ = webview.evaluate_script(&js);
 }
 

@@ -1,6 +1,8 @@
 use crate::UserEvent;
 use focused::domain::geometry::{PixelRect, WorkArea};
+use std::fs::Permissions;
 use std::io::{BufRead, BufReader, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -38,22 +40,38 @@ pub fn parse_cli_instance_command() -> &'static str {
     "focus"
 }
 
-pub fn acquire_single_instance(socket_path: PathBuf) -> bool {
-    let command = parse_cli_instance_command();
-    if let Ok(mut stream) = UnixStream::connect(&socket_path) {
-        let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
-        let _ = writeln!(stream, "{command}");
-        let _ = stream.flush();
-        return false;
-    }
-
+fn bind_private_socket(socket_path: &Path) -> std::io::Result<UnixListener> {
     if socket_path.exists() {
-        let _ = std::fs::remove_file(&socket_path);
+        let _ = std::fs::remove_file(socket_path);
     }
     if let Some(parent) = socket_path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    match UnixListener::bind(&socket_path) {
+    let listener = UnixListener::bind(socket_path)?;
+    let _ = std::fs::set_permissions(socket_path, Permissions::from_mode(0o600));
+    Ok(listener)
+}
+
+fn send_socket_command(socket_path: &Path, command: &str) -> bool {
+    let Ok(mut stream) = UnixStream::connect(socket_path) else {
+        return false;
+    };
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+    if writeln!(stream, "{command}").is_ok() {
+        let _ = stream.flush();
+        true
+    } else {
+        false
+    }
+}
+
+pub fn acquire_single_instance(socket_path: PathBuf) -> bool {
+    let command = parse_cli_instance_command();
+    if send_socket_command(&socket_path, command) {
+        return false;
+    }
+
+    match bind_private_socket(&socket_path) {
         Ok(listener) => {
             let slot = INSTANCE_LISTENER.get_or_init(|| Mutex::new(None));
             if let Ok(mut guard) = slot.lock() {
@@ -170,4 +188,29 @@ pub fn hide_popup_tao(drawer: &Window) {
 
 pub fn hide_to_tray_tao(window: &Window) {
     window.set_visible(false);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn private_unix_socket_enforces_0600_and_delivers_commands() {
+        let dir = tempfile::tempdir().unwrap();
+        let sock = dir.path().join("focused-test.sock");
+        let listener = bind_private_socket(&sock).unwrap();
+        let mode = std::fs::metadata(&sock).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+
+        let reader_thread = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            line.trim().to_string()
+        });
+
+        assert!(send_socket_command(&sock, "toggle"));
+        assert_eq!(reader_thread.join().unwrap(), "toggle");
+    }
 }

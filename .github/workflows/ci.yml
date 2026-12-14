@@ -23,7 +23,9 @@ jobs:
             pkg-config \
             libgtk-3-dev \
             libwebkit2gtk-4.1-dev \
-            libayatana-appindicator3-dev
+            libayatana-appindicator3-dev \
+            xvfb \
+            dbus-x11
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -61,6 +63,44 @@ jobs:
       - name: Build Linux release binary
         working-directory: src-rust
         run: cargo build --release
+
+      - name: Smoke test Linux binary under Xvfb
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          tmp_home="$(mktemp -d)"
+          trap 'rm -rf "$tmp_home"' EXIT
+          export XDG_DATA_HOME="$tmp_home/data"
+          export XDG_RUNTIME_DIR="$tmp_home/runtime"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          export WEBKIT_DISABLE_DMABUF_RENDERER=1
+          export WEBKIT_DISABLE_COMPOSITING_MODE=1
+
+          xvfb-run -a dbus-run-session -- bash -c '
+            set -euo pipefail
+            ./src-rust/target/release/focused &
+            app_pid=$!
+            trap "kill $app_pid 2>/dev/null || true; wait $app_pid 2>/dev/null || true" EXIT
+
+            for _ in $(seq 1 40); do
+              if [ -S "$XDG_RUNTIME_DIR/focused.sock" ] && [ -f "$XDG_DATA_HOME/lockin-app/data/lockin-data.json" ]; then
+                break
+              fi
+              sleep 0.25
+            done
+
+            test -S "$XDG_RUNTIME_DIR/focused.sock"
+            mode="$(stat -c %a "$XDG_RUNTIME_DIR/focused.sock")"
+            test "$mode" = "600"
+            test -f "$XDG_DATA_HOME/lockin-app/data/lockin-data.json"
+            kill -0 "$app_pid"
+
+            # Verify single-instance CLI commands exit immediately via the Unix socket.
+            timeout 5 ./src-rust/target/release/focused --toggle
+            timeout 5 ./src-rust/target/release/focused --compact
+            kill -0 "$app_pid"
+          '
 
   macos-native:
     name: macOS Native Binary
