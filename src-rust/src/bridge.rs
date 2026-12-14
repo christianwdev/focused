@@ -1,6 +1,6 @@
+use crate::platform;
 use crate::store;
 use crate::tray::TrayController;
-use crate::win32;
 use crate::window::WindowGeometry;
 use crate::{lock_state, UserEvent};
 use chrono::Utc;
@@ -14,7 +14,6 @@ use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use tao::event_loop::{ControlFlow, EventLoopProxy};
 use tao::window::Window;
-use windows_sys::Win32::Foundation::HWND;
 use wry::{http::Response, WebView, WebViewBuilder};
 
 include!(concat!(env!("OUT_DIR"), "/embedded_assets.rs"));
@@ -143,7 +142,7 @@ fn build_webview_with_url(
     url: &'static str,
     from_drawer: bool,
 ) -> WebView {
-    WebViewBuilder::new()
+    let builder = WebViewBuilder::new()
         .with_transparent(true)
         // Only the bundled document may use this WebView's native bridge.
         .with_navigation_handler(move |target| target == url)
@@ -168,22 +167,26 @@ fn build_webview_with_url(
                 raw: req.body().to_string(),
             });
         })
-        .with_url(url)
-        .build(window)
-        .expect("build webview")
+        .with_url(url);
+    platform::build_platform_webview(builder, window)
 }
 
 pub fn build_webview(window: &Window, proxy: EventLoopProxy<UserEvent>) -> WebView {
-    build_webview_with_url(window, proxy, "http://focused.localhost/index.html", false)
+    build_webview_with_url(window, proxy, platform::app_url(false), false)
 }
 
 pub fn build_mini_drawer_webview(window: &Window, proxy: EventLoopProxy<UserEvent>) -> WebView {
-    build_webview_with_url(
-        window,
-        proxy,
-        "http://focused.localhost/index.html?view=mini-drawer",
-        true,
-    )
+    build_webview_with_url(window, proxy, platform::app_url(true), true)
+}
+
+#[cfg(windows)]
+pub fn push_window_opacity(_webview: &WebView, _opacity: f64) {}
+
+#[cfg(not(windows))]
+pub fn push_window_opacity(webview: &WebView, opacity: f64) {
+    let clamped = opacity.clamp(0.75, 1.0);
+    let js = format!("document.documentElement.style.opacity = '{clamped:.3}';");
+    let _ = webview.evaluate_script(&js);
 }
 
 pub fn push_state_json_to_webview(webview: &WebView, json_str: &str) {
@@ -224,10 +227,8 @@ pub struct ShellContext<'a> {
     pub agent_api: &'a mut crate::agent_api::AgentApi,
     pub state: &'a Arc<Mutex<AppState>>,
     pub window: &'a Window,
-    pub hwnd: HWND,
     pub webview: &'a WebView,
     pub drawer_window: &'a Window,
-    pub drawer_hwnd: HWND,
     pub drawer_webview: &'a WebView,
     pub caller_webview: &'a WebView,
     pub tray_ctrl: &'a mut TrayController,
@@ -257,12 +258,12 @@ pub fn handle_ipc_message(raw: &str, ctx: &mut ShellContext<'_>) {
     match envelope.command {
         IpcCommand::WindowDrag => {
             if ctx.window.drag_window().is_err() {
-                win32::start_window_drag(ctx.hwnd);
+                platform::start_window_drag(ctx.window);
             }
         }
 
         IpcCommand::GuardRunningApps => {
-            let apps = win32::list_visible_apps();
+            let apps = platform::list_visible_apps();
             let val = serde_json::to_value(apps).unwrap_or_else(|_| Value::Array(vec![]));
             resolve_ipc(ctx.caller_webview, envelope.id, &val);
         }
@@ -290,7 +291,7 @@ pub fn handle_ipc_message(raw: &str, ctx: &mut ShellContext<'_>) {
         }
         IpcCommand::WindowMaximize(args) => {
             if let Some(maximized) = args.maximized {
-                win32::set_maximized(ctx.hwnd, maximized);
+                platform::set_maximized(ctx.window, maximized);
             }
             resolve_ipc(
                 ctx.caller_webview,
@@ -324,7 +325,7 @@ pub fn handle_ipc_message(raw: &str, ctx: &mut ShellContext<'_>) {
         }
 
         IpcCommand::WindowGetMiniPlacement => {
-            let dir = ctx.geometry.current_mini_direction(ctx.window, ctx.hwnd);
+            let dir = ctx.geometry.current_mini_direction(ctx.window);
             let val = serde_json::to_value(dir).unwrap_or_else(|_| json!("down"));
             resolve_ipc(ctx.caller_webview, envelope.id, &val);
         }
@@ -336,8 +337,7 @@ pub fn handle_ipc_message(raw: &str, ctx: &mut ShellContext<'_>) {
             };
             let dir = ctx.geometry.apply_mini_expanded(
                 ctx.window,
-                ctx.hwnd,
-                ctx.drawer_hwnd,
+                ctx.drawer_window,
                 view_mode,
                 always_on_top,
                 args.expanded,
@@ -410,7 +410,7 @@ fn handle_hosts_sync(req_id: u64, mode: HostsSyncMode, ctx: &ShellContext<'_>) {
     }
 
     let p = ctx.proxy.clone();
-    std::thread::spawn(move || match win32::sync_hosts_file(&domains) {
+    std::thread::spawn(move || match platform::sync_hosts_file(&domains) {
         Ok(m) => {
             let _ = p.send_event(UserEvent::HostsSyncResult {
                 req_id,
@@ -441,19 +441,21 @@ fn execute_side_effects(effects: Vec<SideEffect>, ctx: &mut ShellContext<'_>) {
                 let _ = ctx.proxy.send_event(UserEvent::GuardTick);
             }
             SideEffect::SetAlwaysOnTop(top) => {
-                win32::set_pinned(ctx.window, ctx.drawer_window, top);
+                platform::set_pinned(ctx.window, ctx.drawer_window, top);
             }
             SideEffect::SetOpacity(opacity) => {
-                win32::set_window_opacity(ctx.hwnd, opacity);
-                win32::set_window_opacity(ctx.drawer_hwnd, opacity);
+                platform::set_window_opacity(ctx.window, opacity);
+                platform::set_window_opacity(ctx.drawer_window, opacity);
+                push_window_opacity(ctx.webview, opacity);
+                push_window_opacity(ctx.drawer_webview, opacity);
             }
             SideEffect::SetRunOnStartup(enabled) => {
-                win32::set_run_on_startup(enabled);
+                platform::set_run_on_startup(enabled);
             }
             SideEffect::ApplyViewMode(next_mode) => {
                 ctx.geometry
-                    .apply_mode(ctx.window, ctx.hwnd, ctx.drawer_hwnd, next_mode);
-                let dir = ctx.geometry.current_mini_direction(ctx.window, ctx.hwnd);
+                    .apply_mode(ctx.window, ctx.drawer_window, next_mode);
+                let dir = ctx.geometry.current_mini_direction(ctx.window);
                 push_mini_drawer_state(ctx.webview, false, dir);
                 push_mini_drawer_state(ctx.drawer_webview, false, dir);
                 if next_mode.is_compact() {
@@ -467,8 +469,7 @@ fn execute_side_effects(effects: Vec<SideEffect>, ctx: &mut ShellContext<'_>) {
                 };
                 let dir = ctx.geometry.apply_mini_expanded(
                     ctx.window,
-                    ctx.hwnd,
-                    ctx.drawer_hwnd,
+                    ctx.drawer_window,
                     mode,
                     top,
                     next_expanded,
@@ -479,17 +480,17 @@ fn execute_side_effects(effects: Vec<SideEffect>, ctx: &mut ShellContext<'_>) {
                 push_mini_drawer_state(ctx.drawer_webview, is_open, dir);
             }
             SideEffect::HideToTray => {
-                ctx.geometry.hide_mini_drawer_now(ctx.drawer_hwnd);
-                let dir = ctx.geometry.current_mini_direction(ctx.window, ctx.hwnd);
+                ctx.geometry.hide_mini_drawer_now(ctx.drawer_window);
+                let dir = ctx.geometry.current_mini_direction(ctx.window);
                 push_mini_drawer_state(ctx.webview, false, dir);
                 push_mini_drawer_state(ctx.drawer_webview, false, dir);
-                win32::hide_to_tray(ctx.window);
+                platform::hide_to_tray(ctx.window);
             }
             SideEffect::OpenDataFolder => {
-                win32::open_data_folder(&store::data_file_path());
+                platform::open_data_folder(&store::data_file_path());
             }
             SideEffect::ExitApp => {
-                ctx.geometry.hide_mini_drawer_now(ctx.drawer_hwnd);
+                ctx.geometry.hide_mini_drawer_now(ctx.drawer_window);
                 *ctx.control_flow = ControlFlow::Exit;
             }
         }

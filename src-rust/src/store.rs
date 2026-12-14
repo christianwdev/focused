@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub fn today_key() -> String {
-    crate::win32::local_today_key()
+    crate::platform::local_today_key()
 }
 
 pub fn now_iso() -> String {
@@ -25,13 +25,7 @@ pub fn data_file_path() -> PathBuf {
 
 #[cfg(not(test))]
 pub fn data_file_path() -> PathBuf {
-    let base = std::env::var("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("."));
-    // Keep legacy `lockin-app` AppData directory so existing installs preserve tasks & stats.
-    base.join("lockin-app")
-        .join("data")
-        .join("lockin-data.json")
+    crate::platform::data_file_path()
 }
 
 pub fn sync_config_path() -> PathBuf {
@@ -102,7 +96,7 @@ fn write_json_atomic<T: serde::Serialize>(path: &Path, value: &T, label: &str) -
         log_error(label, &err);
         return false;
     }
-    if let Err(err) = crate::win32::atomic_replace_file(&tmp, path) {
+    if let Err(err) = crate::platform::atomic_replace_file(&tmp, path) {
         log_error(label, &err);
         let _ = fs::remove_file(&tmp);
         return false;

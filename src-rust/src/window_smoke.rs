@@ -3,7 +3,8 @@ use focused::domain::ipc::IpcEnvelope;
 use focused::domain::state::{default_state, default_sync_config};
 use std::time::Duration;
 use tao::platform::run_return::EventLoopExtRunReturn;
-use tao::platform::windows::EventLoopBuilderExtWindows;
+use tao::platform::windows::{EventLoopBuilderExtWindows, WindowExtWindows};
+use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetWindowLongPtrW, ShowWindow, GWL_EXSTYLE, SW_RESTORE, WS_EX_LAYERED, WS_EX_TOPMOST,
 };
@@ -25,15 +26,16 @@ fn desktop_workflows() {
     initial.tasks[0].total_seconds = 7200;
     initial.daily_stats.get_mut(&today).unwrap().worked_seconds = 90;
     let expected_focus = initial.tasks[2].id.clone();
-    let (window, hwnd) =
-        build_main_window(&event_loop, initial.settings.view_mode, true, 1.0, false);
+    let window = build_main_window(&event_loop, initial.settings.view_mode, true, 1.0, false);
+    let hwnd = window.hwnd() as HWND;
     let state = Arc::new(Mutex::new(initial));
     let writes = proxy.clone();
     let mut agent_api = agent_api::AgentApi::new(0, move |pending| {
         let _ = writes.send_event(UserEvent::AgentWrite(pending));
     });
     let webview = build_webview(&window, proxy.clone());
-    let (drawer_window, drawer_hwnd) = build_mini_drawer_window(&window, &event_loop, true, 1.0);
+    let drawer_window = build_mini_drawer_window(&window, &event_loop, true, 1.0);
+    let drawer_hwnd = drawer_window.hwnd() as HWND;
     let drawer_webview = build_mini_drawer_webview(&drawer_window, proxy.clone());
     let mut tray_ctrl = TrayController::new();
     let mut geometry = WindowGeometry::new();
@@ -172,10 +174,8 @@ fn desktop_workflows() {
             agent_api: &mut agent_api,
             state: &state,
             window: &window,
-            hwnd,
             webview: &webview,
             drawer_window: &drawer_window,
-            drawer_hwnd,
             drawer_webview: &drawer_webview,
             caller_webview,
             tray_ctrl: &mut tray_ctrl,

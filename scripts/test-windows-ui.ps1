@@ -14,7 +14,7 @@ try {
   $tests = cargo @options window_smoke -- --ignored --list
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   $required = @(
-    'win32::window_smoke::hide_after_external_restore_and_toggle_without_focus'
+    'platform::windows::window_smoke::hide_after_external_restore_and_toggle_without_focus'
     'window_smoke::desktop_workflows'
   )
   foreach ($test in $required) {

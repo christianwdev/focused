@@ -2,13 +2,21 @@
 //! loop can authorize a restart. Dropping the pipe cancels a pending update.
 use crate::{agent_api::AgentApi, UserEvent};
 use focused::domain::models::AppState;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::os::windows::process::CommandExt;
-use std::process::{ChildStdin, Command, Stdio};
+use std::io::Write;
+use std::process::ChildStdin;
 use tao::event_loop::EventLoopProxy;
+
+#[cfg(windows)]
+use std::io::{BufRead, BufReader, Read};
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+#[cfg(windows)]
+use std::process::{Command, Stdio};
+#[cfg(windows)]
 use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
-const UNAVAILABLE: &str = "Could not start the updater. Check your Windows settings and try again.";
+const UNAVAILABLE: &str = "Could not start the updater. Check your system settings and try again.";
+#[cfg(windows)]
 const DOWNLOAD: &str = "Download failed. Check your connection and try again.";
 const VERIFY: &str = "Could not verify this installer. Check for updates again.";
 
@@ -63,6 +71,7 @@ pub fn start(
         .map_err(|_| UNAVAILABLE)
 }
 
+#[cfg(windows)]
 fn prepare(tag: &str) -> Result<ChildStdin, &'static str> {
     // Run fixed, embedded code. No renderer-supplied commands, paths or URLs.
     let root = std::path::PathBuf::from(std::env::var_os("SystemRoot").ok_or(UNAVAILABLE)?);
@@ -94,6 +103,11 @@ fn prepare(tag: &str) -> Result<ChildStdin, &'static str> {
         "LOCATION" => Err("Run Focused from its installed location to update."),
         _ => Err(UNAVAILABLE),
     }
+}
+
+#[cfg(not(windows))]
+fn prepare(_tag: &str) -> Result<ChildStdin, &'static str> {
+    Err("Automatic updates are currently available on Windows. Update Focused from GitHub Releases or your package manager.")
 }
 
 pub fn approve(

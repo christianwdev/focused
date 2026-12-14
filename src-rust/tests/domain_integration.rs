@@ -1303,3 +1303,41 @@ fn desktop_sync_contract_round_trips_and_applies_projects() {
     // A valid local selection stays local even when another device is on Work.
     assert!(state.selected_project_id.is_empty());
 }
+
+#[test]
+fn unix_protected_processes_and_browsers_are_recognized() {
+    use focused::domain::validation::{is_browser_process, match_blocked_site};
+
+    for proc_name in [
+        "hyprland",
+        "hyprland.exe",
+        "systemd",
+        "waybar",
+        "launchd",
+        "windowserver",
+        "focused",
+        "webkitwebprocess",
+    ] {
+        assert!(
+            is_protected(proc_name),
+            "expected {proc_name} to be protected"
+        );
+    }
+
+    let state = default_state(fixed_time(), "2026-06-15");
+    for browser in ["chromium", "brave-browser", "firefox", "zen-bin", "safari"] {
+        assert!(
+            is_browser_process(browser),
+            "expected {browser} to be recognized as a browser"
+        );
+        let fg = ForegroundWindow {
+            handle: 42,
+            process_name: browser.into(),
+            title: "Home / X".into(),
+        };
+        assert!(
+            match_blocked_site(&fg, &state.guarded_sites).is_some(),
+            "expected Tab Guard to match {browser}"
+        );
+    }
+}
